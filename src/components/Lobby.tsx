@@ -6,6 +6,8 @@ import type { CustomDeckConfig } from '../types/tcg';
 import { useVisitorStats } from '../utils/visitorStats';
 import { getAdminKey } from '../utils/feedbackManager';
 import { roomDirectoryService } from '../services/roomDirectoryService';
+import type { AiLevel } from '../engine/aiPlayer';
+import { loadCareerStats, getTierForRating, type CareerStats } from '../utils/careerManager';
 
 const DeckSelectModal = lazy(() => import('./DeckSelectModal').then((m) => ({ default: m.DeckSelectModal })));
 const OfficialManualModal = lazy(() => import('./OfficialManualModal').then((m) => ({ default: m.OfficialManualModal })));
@@ -32,6 +34,8 @@ import {
   HardDriveDownload,
   X,
   ExternalLink,
+  Flame,
+  Trophy,
 } from 'lucide-react';
 
 import { BattleReplayData } from '../utils/replayManager';
@@ -87,7 +91,12 @@ export const sanitizeNotice = (raw: string) =>
   );
 
 interface LobbyProps {
-  onStartGame: (mode: 'AI' | 'SOLO_DUAL', myDeck?: CustomDeckConfig, opponentDeck?: CustomDeckConfig) => void;
+  onStartGame: (
+    mode: 'AI' | 'SOLO_DUAL' | 'GAUNTLET',
+    myDeck?: CustomDeckConfig,
+    opponentDeck?: CustomDeckConfig,
+    aiLevel?: AiLevel
+  ) => void;
   onStartMultiplayerMatch?: (role: MultiplayerRole, myDeck?: CustomDeckConfig | null, opponentDeck?: CustomDeckConfig | null) => void;
   onOpenDeckBuilder: () => void;
   onOpenBoard?: (postId?: string) => void;
@@ -196,7 +205,14 @@ export const Lobby: React.FC<LobbyProps> = ({
   const [isReplayOpen, setIsReplayOpen] = useState(false);
   const [isFxStudioOpen, setIsFxStudioOpen] = useState(false);
   const [showModeModal, setShowModeModal] = useState(false);
-  const [deckSelectMode, setDeckSelectMode] = useState<'AI' | 'SOLO_DUAL' | null>(null);
+  const [deckSelectMode, setDeckSelectMode] = useState<'AI' | 'SOLO_DUAL' | 'GAUNTLET' | null>(null);
+  const [careerStats, setCareerStats] = useState<CareerStats>(() => loadCareerStats());
+
+  useEffect(() => {
+    const syncCareer = () => setCareerStats(loadCareerStats());
+    window.addEventListener('wuthering-career-updated', syncCareer);
+    return () => window.removeEventListener('wuthering-career-updated', syncCareer);
+  }, []);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [layout, setLayout] = useState<LobbyLayoutConfig>(loadLobbyLayout);
 
@@ -536,6 +552,19 @@ export const Lobby: React.FC<LobbyProps> = ({
         </div>
 
         <div className="flex items-center gap-2 min-w-0">
+          {(() => {
+            const tier = getTierForRating(careerStats.rating);
+            return (
+              <div
+                className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-black shrink-0 ${tier.badgeClass}`}
+                title={`통산 ${careerStats.wins}승 ${careerStats.losses}패 · 연승 챌린지 최고 ${careerStats.gauntletBestStreak}연승`}
+              >
+                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                <span>{tier.nameKr}</span>
+                <span className="font-mono opacity-90">{careerStats.rating.toLocaleString()} RP</span>
+              </div>
+            );
+          })()}
           {isDevMode && (
             <>
               <button
@@ -1005,10 +1034,34 @@ export const Lobby: React.FC<LobbyProps> = ({
                     </span>
                   </div>
                   <div className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    기초 상성과 카운터를 학습한 스마트 AI 봇을 상대로 듀얼을 진행합니다.
+                    입문·숙련부터 실제 미래 시뮬레이션을 수행하는 마스터 수읽기 AI까지 난이도를 골라 대전합니다.
                   </div>
                 </div>
                 <ChevronRight className="w-5 h-5 text-amber-400/60 group-hover:text-amber-300 group-hover:translate-x-1 transition-transform" />
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowModeModal(false);
+                  setDeckSelectMode('GAUNTLET');
+                }}
+                className="w-full p-4.5 rounded-2xl bg-gradient-to-r from-[#1d1018]/95 via-[#181426]/95 to-[#121626]/95 hover:brightness-110 border-2 border-rose-400/70 hover:border-rose-400 transition-all duration-200 flex items-center gap-4 text-left group cursor-pointer shadow-[0_0_22px_rgba(244,63,94,0.18)] hover:shadow-[0_0_32px_rgba(244,63,94,0.38)] transform hover:-translate-y-0.5"
+              >
+                <div className="w-13 h-13 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-400/40 flex items-center justify-center font-bold text-xl group-hover:scale-105 transition shadow">
+                  <Flame className="w-7 h-7" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="font-black text-white group-hover:text-rose-200 transition text-base flex items-center gap-2">
+                    <span>연승 챌린지 타워</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40">
+                      GAUNTLET · NEW
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    라운드마다 강해지는 대회 입상 덱 & 마스터 수읽기 보스를 상대로 최고 연승과 티어 RP에 도전합니다.
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-rose-400/70 group-hover:text-rose-300 group-hover:translate-x-1 transition-transform" />
               </button>
 
               <button
@@ -1060,10 +1113,10 @@ export const Lobby: React.FC<LobbyProps> = ({
               clearHash();
               setDeckSelectMode(null);
             }}
-            onConfirm={(myDeck, oppDeck) => {
+            onConfirm={(myDeck, oppDeck, chosenAiLevel) => {
               const m = deckSelectMode ?? 'AI';
               setDeckSelectMode(null);
-              onStartGame(m, myDeck, oppDeck);
+              onStartGame(m, myDeck, oppDeck, chosenAiLevel);
             }}
           />
         )}

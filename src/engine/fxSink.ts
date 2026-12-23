@@ -19,15 +19,28 @@ export type EngineFx =
   | { kind: 'EFFECT'; effect: TriggeredEffectEvent };
 
 let buffer: EngineFx[] = [];
+let mutedDepth = 0;
 
 /** 레벨업 연출 신호 (예전 newState.lastUpgrade = … / deferredUpgrade = …) */
 export function emitUpgradeFx(upgrade: UpgradeEffect): void {
+  if (mutedDepth > 0) return;
   buffer.push({ kind: 'UPGRADE', upgrade });
 }
 
 /** 효과 발동 알림 신호 (예전 newState.lastEffectEvent = …) */
 export function emitEffectFx(effect: TriggeredEffectEvent): void {
+  if (mutedDepth > 0) return;
   buffer.push({ kind: 'EFFECT', effect });
+}
+
+/** AI 수읽기 시뮬레이션 중 UI 연출 버퍼가 오염되지 않도록 음소거 블록을 실행한다 */
+export function withFxMuted<T>(fn: () => T): T {
+  mutedDepth += 1;
+  try {
+    return fn();
+  } finally {
+    mutedDepth = Math.max(0, mutedDepth - 1);
+  }
 }
 
 /** 현재까지 쌓인 개수 (한 함수 안에서 새로 생긴 신호를 찾을 때 사용) */

@@ -66,3 +66,34 @@ export function engineTag(): string {
   const h = Math.imul(tick + 0x9e37, 0x85ebca6b) ^ Math.imul(currentSeed, 0xc2b2ae35);
   return ((h >>> 0) % 1679616).toString(36).padStart(4, '0');
 }
+
+export interface RngSnapshot {
+  state: number;
+  aiState: number;
+  tick: number;
+  currentSeed: number;
+}
+
+/** 수읽기(Lookahead) 시뮬레이션 전후로 결정적 RNG 상태를 보존/복원하기 위한 스냅샷 */
+export function snapshotRngState(): RngSnapshot {
+  return { state, aiState, tick, currentSeed };
+}
+
+export function restoreRngState(snap: RngSnapshot): void {
+  state = snap.state;
+  aiState = snap.aiState;
+  tick = snap.tick;
+  currentSeed = snap.currentSeed;
+}
+
+/** 실제 게임의 난수 스트림을 전혀 오염시키지 않고 가상 분기 시뮬레이션을 수행한다 */
+export function withSandboxRng<T>(virtualSeedOffset: number, fn: () => T): T {
+  const saved = snapshotRngState();
+  try {
+    state = ((saved.state ^ (virtualSeedOffset * 0x9e3779b9)) >>> 0) || 1;
+    aiState = ((saved.aiState ^ (virtualSeedOffset * 0x85ebca6b)) >>> 0) || 1;
+    return fn();
+  } finally {
+    restoreRngState(saved);
+  }
+}

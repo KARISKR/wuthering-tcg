@@ -45,6 +45,7 @@ import { FxQueueHost } from '../battle/fxQueue';
 import { BattleLayout } from './battle/BattleLayout';
 import { BattleOverlayHost } from './battle/BattleOverlayHost';
 import type { BattleReplayData } from '../utils/replayManager';
+import type { AiLevel } from '../engine/aiPlayer';
 
 interface GameBoardProps {
   onExitToLobby?: () => void;
@@ -54,6 +55,10 @@ interface GameBoardProps {
   customDeck?: CustomDeckConfig | null;
   opponentDeck?: CustomDeckConfig | null;
   initialMode?: 'AI' | 'SOLO_DUAL' | 'MULTIPLAYER';
+  aiLevel?: AiLevel;
+  opponentCustomName?: string;
+  gauntletRound?: number | null;
+  onNextGauntletRound?: (didWin: boolean) => void;
   multiplayerRole?: MultiplayerRole | null;
   isTutorialMode?: boolean;
   initialSavedSession?: MultiplayerSessionData | null;
@@ -69,6 +74,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   customDeck = null,
   opponentDeck = null,
   initialMode = 'AI',
+  aiLevel = 'SMART',
+  opponentCustomName,
+  gauntletRound = null,
+  onNextGauntletRound,
   multiplayerRole: initialMultiplayerRole = null,
   isTutorialMode = false,
   initialSavedSession,
@@ -112,8 +121,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     customDeck,
     opponentDeck,
     undefined,
-    undefined,
-    initialSavedSession?.lastGameState ?? initialState
+    opponentCustomName,
+    initialSavedSession?.lastGameState ?? initialState,
+    aiLevel
   );
 
   const isMultiplayer = gameState.gameMode === 'MULTIPLAYER';
@@ -663,6 +673,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           handleSetInitiative={handleSetInitiative}
           lastRoll0Ref={lastRoll0Ref}
           lastRoll1Ref={lastRoll1Ref}
+          gauntletRound={gauntletRound}
+          onNextGauntletRound={onNextGauntletRound}
         />
 
         {/* [WP8-4] 연출 큐 전담 호스트 */}

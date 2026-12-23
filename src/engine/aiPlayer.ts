@@ -23,12 +23,19 @@ import {
   getConcertoSonataBonusDamage,
 } from './gameEngine';
 
+import {
+  runMasterActionPhase,
+  selectMasterClashCard,
+  runMasterComboStep,
+} from './ai/masterLookahead';
+
 // ==========================================================
 // AI 난이도 / 전략 레벨
-//  - BASIC : 초기 버전 (규칙 준수형 단순 휴리스틱) - 비교/회귀 테스트용으로 유지
-//  - SMART : 상성 확률 추정 + 무지성 레벨업 방지 + 원턴킬(OTK)/다중 콤보 설계 AI (기본값)
+//  - BASIC  : 입문 (규칙 준수형 단순 휴리스틱)
+//  - SMART  : 숙련 (상성 확률 추정 + 무지성 레벨업 방지 + OTK 콤보 설계)
+//  - MASTER : 마스터 (실제 엔진 미래 시뮬레이션 수읽기 + 역상성 행렬 + 연격 완전 탐색)
 // ==========================================================
-export type AiLevel = 'BASIC' | 'SMART' | 'SMART_ALT';
+export type AiLevel = 'BASIC' | 'SMART' | 'SMART_ALT' | 'MASTER';
 export const DEFAULT_AI_LEVEL: AiLevel = 'SMART';
 
 type SlotKey = 'leader' | 'leftSupport' | 'rightSupport';
@@ -852,17 +859,18 @@ function pickBestNextComboCard(
 // ----------------------------------------------------------
 // 멀리건 (Mulligan)
 // ----------------------------------------------------------
-export function decideAiMulligan(aiPlayer: PlayerState, level: AiLevel = DEFAULT_AI_LEVEL): string[] {
+export function decideAiMulligan(aiPlayer: PlayerState, level?: AiLevel): string[] {
+  const resolvedLevel: AiLevel = level ?? aiPlayer.aiLevel ?? DEFAULT_AI_LEVEL;
   const discardIds: string[] = [];
-  const MP = paramsFor(level);
-  if (level === 'BASIC') {
+  const MP = paramsFor(resolvedLevel);
+  if (resolvedLevel === 'BASIC') {
     aiPlayer.hand.forEach((card) => {
       if (card.cost >= 2 && discardIds.length < 2) discardIds.push(card.id);
     });
     return discardIds;
   }
 
-  const isLegacy = level === 'SMART_ALT';
+  const isLegacy = resolvedLevel === 'SMART_ALT';
   // SMART:
   // 1) 파티의 누구도 사용할 수 없는 데드 카드나 2코스트 이상 무거운 카드 우선 교체
   // 2) 단, BP01-062(그늘이의 대폭주)나 핵심 1코스트 진화/전개 카드(BP01-048, BP01-056, SD02-010, BP01-057, TP01-001, TP01-002)는 보존!
@@ -1769,19 +1777,39 @@ function basicActionPhase(state: GameState, aiIdx: 0 | 1): GameState {
   return currentState;
 }
 
-export function runAiActionPhase(state: GameState, idx: 0 | 1 = 1, level: AiLevel = DEFAULT_AI_LEVEL): GameState {
-  return level === 'BASIC' ? basicActionPhase(state, idx) : smartActionPhase(state, idx, level);
+export function runAiActionPhase(state: GameState, idx: 0 | 1 = 1, level?: AiLevel): GameState {
+  const resolved: AiLevel = level ?? state.players[idx]?.aiLevel ?? DEFAULT_AI_LEVEL;
+  if (resolved === 'BASIC') return basicActionPhase(state, idx);
+  if (resolved === 'MASTER') {
+    return runMasterActionPhase(
+      state,
+      idx,
+      (s, i) => smartActionPhase(s, i, 'SMART'),
+      (s, i) => runAiComboStep(s, i, 'SMART'),
+      (s, i) => selectAiClashCard(s, i, 'SMART')
+    );
+  }
+  return smartActionPhase(state, idx, resolved);
 }
 
 // ----------------------------------------------------------
 // 대결 카드 선택 (Clash Set)
 // ----------------------------------------------------------
-export function selectAiClashCard(state: GameState, idx: 0 | 1 = 1, level: AiLevel = DEFAULT_AI_LEVEL): string | null {
+export function selectAiClashCard(state: GameState, idx: 0 | 1 = 1, level?: AiLevel): string | null {
   const ai = state.players[idx];
+  const resolved: AiLevel = level ?? ai?.aiLevel ?? DEFAULT_AI_LEVEL;
+  if (resolved === 'MASTER') {
+    return selectMasterClashCard(
+      state,
+      idx,
+      (s, i) => runAiComboStep(s, i, 'SMART'),
+      (s, i) => selectAiClashCard(s, i, 'SMART')
+    );
+  }
   const usableCards = ai.hand.filter((c) => canPlay(ai, c));
   if (usableCards.length === 0) return null;
 
-  if (level === 'BASIC') {
+  if (resolved === 'BASIC') {
     const leaderName = ai.slots.leader.characterName || ai.slots.leader.nameKr;
     let preferredColor: CardColor = 'RED';
     if (leaderName.includes('산화')) preferredColor = 'BLUE';
@@ -1792,8 +1820,8 @@ export function selectAiClashCard(state: GameState, idx: 0 | 1 = 1, level: AiLev
     return usableCards[0].id;
   }
 
-  const probs = opponentColorProbs(state, idx, level);
-  const burstPlan = state.activePlayerIndex === idx ? estimateBurstPlan(state, idx, level === 'SMART_ALT') : undefined;
+  const probs = opponentColorProbs(state, idx, resolved);
+  const burstPlan = state.activePlayerIndex === idx ? estimateBurstPlan(state, idx, resolved === 'SMART_ALT') : undefined;
   const hasTp01Context =
     state.players.some(
       (pl) =>
@@ -1802,11 +1830,11 @@ export function selectAiClashCard(state: GameState, idx: 0 | 1 = 1, level: AiLev
         pl.concertoZone.some((c) => c.code.startsWith('TP01-')) ||
         pl.actionDeck.some((c) => c.code.startsWith('TP01-'))
     );
-  const noiseScale = level === 'SMART' && hasTp01Context ? SMART_PARAMS.noise : SMART_ALT_PARAMS.noise;
+  const noiseScale = resolved === 'SMART' && hasTp01Context ? SMART_PARAMS.noise : SMART_ALT_PARAMS.noise;
 
   const scored = usableCards.map((c) => ({
     c,
-    ev: clashEV(state, idx, c, probs, level, burstPlan) + (aiRandom() - 0.5) * 2 * noiseScale,
+    ev: clashEV(state, idx, c, probs, resolved, burstPlan) + (aiRandom() - 0.5) * 2 * noiseScale,
   }));
   scored.sort((a, b) => b.ev - a.ev);
   return scored[0].c.id;
@@ -1815,8 +1843,12 @@ export function selectAiClashCard(state: GameState, idx: 0 | 1 = 1, level: AiLev
 // ----------------------------------------------------------
 // ★ 연격 단계 (1회 공격 후 반환 - 【콤보】 카드 최우선 활용 & 무지성 패 털기 방지)
 // ----------------------------------------------------------
-export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level: AiLevel = DEFAULT_AI_LEVEL): GameState {
-  const isLegacy = level === 'SMART_ALT';
+export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level?: AiLevel): GameState {
+  const resolved: AiLevel = level ?? state.players[idx]?.aiLevel ?? DEFAULT_AI_LEVEL;
+  if (resolved === 'MASTER') {
+    return runMasterComboStep(state, idx, (s, i) => runAiComboStep(s, i, 'SMART'));
+  }
+  const isLegacy = resolved === 'SMART_ALT';
   const currentState = { ...state };
   const ai = currentState.players[idx];
   const opp = currentState.players[other(idx)];
@@ -1838,7 +1870,7 @@ export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level: AiLevel 
   if (redCards.length === 0) return finishComboStep(currentState, idx);
 
   let chosen: ActionCard | null = null;
-  if (level === 'BASIC') {
+  if (resolved === 'BASIC') {
     redCards.sort((a, b) => b.damage - a.damage);
     chosen = redCards[0];
   } else {
@@ -1933,7 +1965,7 @@ export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level: AiLevel 
         }
 
         // 2) 코스트를 소모하는 카드는 코스트 대비 딜 효율이 기준 미달이면 협주 보존을 위해 연격 중단
-        if (!isTrueComboSynergyPlay && cost > 0 && dmg / cost < paramsFor(level).comboMinDmgPerCost) {
+        if (!isTrueComboSynergyPlay && cost > 0 && dmg / cost < paramsFor(resolved).comboMinDmgPerCost) {
           return finishComboStep(currentState, idx);
         }
 
@@ -1984,7 +2016,7 @@ export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level: AiLevel 
   // BP01-065 / BP01-067 (소리의 변화·강공격): 패에서 가장 가치가 낮은 카드를 선별해 버리기 대상으로 지정!
   let discardForBonusDmgId: string | undefined = undefined;
   const chosenCode = baseCodeOf(chosen.code);
-  if (!isLegacy && level !== 'BASIC' && (chosenCode === 'BP01-065' || chosenCode === 'BP01-067')) {
+  if (!isLegacy && resolved !== 'BASIC' && (chosenCode === 'BP01-065' || chosenCode === 'BP01-067')) {
     const exclude = new Set<string>([chosen.id]);
     const candidates = chooseDiscards(ai, opp, 1, exclude, false);
     if (candidates.length > 0) {
@@ -2014,17 +2046,18 @@ export function runAiComboStep(state: GameState, idx: 0 | 1 = 1, level: AiLevel 
 // ----------------------------------------------------------
 // 패 상한(8장 초과) 버리기
 // ----------------------------------------------------------
-export function runAiDiscardOverflow(state: GameState, idx: 0 | 1 = 1, level: AiLevel = DEFAULT_AI_LEVEL): GameState {
+export function runAiDiscardOverflow(state: GameState, idx: 0 | 1 = 1, level?: AiLevel): GameState {
   const ai = state.players[idx];
+  const resolved: AiLevel = level ?? ai?.aiLevel ?? DEFAULT_AI_LEVEL;
   const opp = state.players[other(idx)];
   const excess = ai.hand.length - 8;
   if (excess <= 0) return state;
 
   let discardIds: string[];
-  if (level === 'BASIC') {
+  if (resolved === 'BASIC') {
     discardIds = [...ai.hand].sort((a, b) => b.cost - a.cost).slice(0, excess).map((c) => c.id);
   } else {
-    discardIds = chooseDiscards(ai, opp, excess, new Set(), level === 'SMART_ALT').map((c) => c.id);
+    discardIds = chooseDiscards(ai, opp, excess, new Set(), resolved === 'SMART_ALT').map((c) => c.id);
   }
   const res = discardOverflowCards(state, idx, discardIds);
   return res.success ? res.newState : state;

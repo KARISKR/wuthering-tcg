@@ -32,7 +32,25 @@ function base64ToUtf8(b64: string): string {
 }
 
 // Base64URL 헬퍼 (짧고 URL 및 복사 친화적인 무패딩 Base64)
-const PREFIX_LIST = ['BP01', 'SD01', 'SD02', 'BP02', 'SD03', 'PR', 'OTHER', 'TP01'];
+// 인덱스 0~7은 기존 배포된 모든 덱 코드와의 100% 하위 호환을 위해 순서 고정, 8~15는 향후 신규 확장팩(TP02, BP03 등) 슬롯
+const PREFIX_LIST = [
+  'BP01',
+  'SD01',
+  'SD02',
+  'BP02',
+  'SD03',
+  'PR',
+  'OTHER',
+  'TP01',
+  'TP02',
+  'BP03',
+  'BP04',
+  'SD04',
+  'EB01',
+  'EB02',
+  'SP01',
+  'TP03',
+].slice(0, 16);
 
 function cardCodeToId(code: string): number {
   if (!code) return 0;

@@ -7,6 +7,8 @@ import { MAINTENANCE_CONFIG } from './config/maintenanceConfig';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import type { MultiplayerRole, MultiplayerSessionData } from './types/multiplayer';
 import type { GameState } from './types/tcg';
+import type { AiLevel } from './engine/aiPlayer';
+import { buildGauntletOpponent } from './utils/careerManager';
 import { MULTIPLAYER_SESSION_STORAGE_KEY } from './types/multiplayer';
 import { Wifi, RotateCcw, X } from 'lucide-react';
 import { MobileOrientationGuard } from './components/MobileOrientationGuard';
@@ -49,6 +51,10 @@ export function App() {
   const [isTutorialBattle, setIsTutorialBattle] = useState(false);
   const [customDeck, setCustomDeck] = useState<CustomDeckConfig | null>(null);
   const [opponentDeck, setOpponentDeck] = useState<CustomDeckConfig | null>(null);
+  const [aiLevel, setAiLevel] = useState<AiLevel>('SMART');
+  const [gauntletRound, setGauntletRound] = useState<number | null>(null);
+  const [gauntletBossTitle, setGauntletBossTitle] = useState<string | undefined>(undefined);
+  const [battleInstanceKey, setBattleInstanceKey] = useState<number>(0);
   const [activeReplay, setActiveReplay] = useState<BattleReplayData | null>(null);
   const [boardInitialPostId, setBoardInitialPostId] = useState<string | null>(null);
 
@@ -161,16 +167,46 @@ export function App() {
 
   const getBattleHash = () => (isMobileClient() ? '#m-battle-stage' : '#battle-stage');
 
-  const handleStartGame = (mode: 'AI' | 'SOLO_DUAL' | 'MULTIPLAYER', myDeck?: CustomDeckConfig, oppDeck?: CustomDeckConfig) => {
+  const handleStartGame = (
+    mode: 'AI' | 'SOLO_DUAL' | 'MULTIPLAYER' | 'GAUNTLET',
+    myDeck?: CustomDeckConfig,
+    oppDeck?: CustomDeckConfig,
+    chosenAiLevel?: AiLevel
+  ) => {
     setIsTutorialBattle(false);
     window.location.hash = getBattleHash();
     setCustomDeck(myDeck ?? null);
-    setOpponentDeck(oppDeck ?? null);
-    setBattleMode(mode);
+
+    if (mode === 'GAUNTLET') {
+      const round1 = buildGauntletOpponent(1);
+      setOpponentDeck(oppDeck ?? round1.deck);
+      setAiLevel(round1.aiLevel);
+      setGauntletRound(1);
+      setGauntletBossTitle(round1.bossTitle);
+      setBattleMode('AI');
+    } else {
+      setOpponentDeck(oppDeck ?? null);
+      setAiLevel(chosenAiLevel ?? 'SMART');
+      setGauntletRound(null);
+      setGauntletBossTitle(undefined);
+      setBattleMode(mode);
+    }
+
+    setBattleInstanceKey((k) => k + 1);
     setMultiplayerRole(null);
     setResumeSession(null);
     setSandboxState(null);
     setCurrentView('BATTLE');
+  };
+
+  const handleNextGauntletRound = (didWin: boolean) => {
+    const nextRoundNum = didWin && gauntletRound ? gauntletRound + 1 : 1;
+    const spec = buildGauntletOpponent(nextRoundNum);
+    setOpponentDeck(spec.deck);
+    setAiLevel(spec.aiLevel);
+    setGauntletRound(nextRoundNum);
+    setGauntletBossTitle(spec.bossTitle);
+    setBattleInstanceKey((k) => k + 1);
   };
 
   const handleStartMultiplayerMatch = (
@@ -291,6 +327,8 @@ export function App() {
     setMultiplayerRole(null);
     setResumeSession(null);
     setSandboxState(null);
+    setGauntletRound(null);
+    setGauntletBossTitle(undefined);
     if (window.location.hash.toLowerCase().includes('battle')) {
       history.pushState('', document.title, window.location.pathname + window.location.search);
     }
@@ -389,8 +427,13 @@ export function App() {
 
         {currentView === 'BATTLE' && !isTutorialBattle && (
           <GameBoard
+            key={`battle-${battleInstanceKey}`}
             onExitToLobby={handleExitBattle}
             initialMode={battleMode}
+            aiLevel={aiLevel}
+            opponentCustomName={gauntletBossTitle}
+            gauntletRound={gauntletRound}
+            onNextGauntletRound={gauntletRound ? handleNextGauntletRound : undefined}
             multiplayerRole={multiplayerRole}
             initialSavedSession={battleMode === 'MULTIPLAYER' ? resumeSession : null}
             initialState={battleMode === 'SOLO_DUAL' ? sandboxState : null}

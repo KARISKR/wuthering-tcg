@@ -124,6 +124,7 @@ export interface PlayerState {
   comboUnlimited?: boolean; // 적색 승리로 인한 이번 턴 무제한 콤보 여부 (공식 룰 604.1.2.7)
   actionArea?: ActionCard[]; // 이번 턴 액션 에리어에 사용/배치된 카드 목록 (공식 룰 604.1.3.2)
   isAi: boolean;
+  aiLevel?: 'BASIC' | 'SMART' | 'SMART_ALT' | 'MASTER'; // AI 난이도 (입문 / 숙련 / 레거시 / 마스터 수읽기)
   hasDominance?: boolean; // 지난 턴 배틀 승리 또는 상대 배틀 패스로 획득한 【우세】 보유 여부
   tempCostPenaltyRed?: number; // SD01-016 북풍의 소용돌이: 상대 적색 카드 COST+1 다음 턴
   tempCostPenaltyRedTurns?: number; // SD01-016 지속 턴 카운터

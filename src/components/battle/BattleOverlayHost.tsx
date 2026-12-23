@@ -110,6 +110,8 @@ export interface BattleOverlayHostProps {
   ) => void;
   lastRoll0Ref: React.MutableRefObject<number | undefined>;
   lastRoll1Ref: React.MutableRefObject<number | undefined>;
+  gauntletRound?: number | null;
+  onNextGauntletRound?: (didWin: boolean) => void;
 }
 
 export const BattleOverlayHost: React.FC<BattleOverlayHostProps> = (props) => {
@@ -142,6 +144,8 @@ export const BattleOverlayHost: React.FC<BattleOverlayHostProps> = (props) => {
     handleFinishEffectDrawWithCooldown: _handleFinishEffectDrawWithCooldown,
     handleSetInitiative,
     handleSurrenderConfirm,
+    gauntletRound,
+    onNextGauntletRound,
   } = props;
 
   const gameState = useBattleStore((s) => s.gameState);
@@ -601,6 +605,8 @@ export const BattleOverlayHost: React.FC<BattleOverlayHostProps> = (props) => {
             onReplayFinisher={() => setIsFinisherFinished(false)}
             isMultiplayer={isMultiplayer}
             myPlayerIndex={viewerPlayerIndex}
+            gauntletRound={gauntletRound}
+            onNextGauntletRound={onNextGauntletRound}
           />
         )
       )}

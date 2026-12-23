@@ -1,4 +1,5 @@
 import { ElementType } from '../types/tcg';
+import { BP02_EXPANSION_CARDS } from './expansions/bp02';
 
 export interface OfficialCardData {
   id: string;
@@ -25,7 +26,7 @@ export interface OfficialCardData {
   isOfficial: boolean;
 }
 
-export const OFFICIAL_CARDS: OfficialCardData[] = [
+const BASE_OFFICIAL_CARDS: OfficialCardData[] = [
   {
     "id": "card-SD01-001",
     "code": "SD01-001",
@@ -4559,6 +4560,18 @@ export const OFFICIAL_CARDS: OfficialCardData[] = [
   }
 ];
 
+export const OFFICIAL_CARDS: OfficialCardData[] = [
+  ...BASE_OFFICIAL_CARDS,
+  ...BP02_EXPANSION_CARDS,
+];
+
+const OFFICIAL_CARD_LOOKUP = new Map<string, OfficialCardData>();
+for (const c of OFFICIAL_CARDS) {
+  if (!OFFICIAL_CARD_LOOKUP.has(c.code)) {
+    OFFICIAL_CARD_LOOKUP.set(c.code, c);
+  }
+}
+
 export function getOfficialCardByCode(code: string): OfficialCardData | undefined {
-  return OFFICIAL_CARDS.find((c) => c.code === code);
+  return OFFICIAL_CARD_LOOKUP.get(code) ?? OFFICIAL_CARDS.find((c) => c.code === code);
 }

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { CardArt } from './CardArt';
-import { ActionCard, GamePhase } from '../types/tcg';
+import { ActionCard, GamePhase, GameState } from '../types/tcg';
 import { CardView } from './CardView';
 import { BatteryCharging, Swords, Zap, Trash2, X, Sparkles, Flame, AlertTriangle } from 'lucide-react';
-import { canLeaderUseCard, canPlayerUseActionCard, getEffectiveCardCost } from '../engine/gameEngine';
+import { canLeaderUseCard, canPlayerUseActionCard, getEffectiveCardCost, computeCardTacticalPreview } from '../engine/gameEngine';
 import { soundEffects } from '../utils/soundEffects';
 import { formatEffectText } from '../utils/formatEffectText';
 import { useLongPress } from '../hooks/useLongPress';
@@ -16,6 +16,8 @@ interface HandViewProps {
   supportCards?: (import('../types/tcg').CharacterCard | null)[];
   playerSlots?: import('../types/tcg').CharacterSlots;
   playerState?: import('../types/tcg').PlayerState;
+  gameState?: GameState;
+  controlledPlayerIndex?: 0 | 1;
   actionArea?: ActionCard[];
   phase: GamePhase;
   isTurnPlayer: boolean;
@@ -48,6 +50,8 @@ export const HandView: React.FC<HandViewProps> = ({
   supportCards,
   playerSlots,
   playerState,
+  gameState,
+  controlledPlayerIndex = 0,
   actionArea,
   phase,
   isTurnPlayer,
@@ -114,6 +118,47 @@ export const HandView: React.FC<HandViewProps> = ({
   }, [hand]);
 
   const selectedCard = hand.find((c) => c.id === selectedCardId);
+  const opponentHp = gameState ? gameState.players[controlledPlayerIndex === 0 ? 1 : 0]?.hp ?? 20 : 20;
+
+  // PC 전술 키보드 단축키: 숫자 1~8로 손패 즉시 선택, Enter로 주 행동 실행, Esc로 선택 해제
+  useEffect(() => {
+    if (isPhone) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key >= '1' && e.key <= '8') {
+        const idx = Number(e.key) - 1;
+        const target = hand[idx];
+        if (!target) return;
+        onHover?.(target);
+        if (phase === 'DISCARD_OVERFLOW') {
+          onSelectOverflowCard?.(target.id);
+        } else {
+          setSelectedCardId((prev) => (prev === target.id ? null : target.id));
+        }
+      } else if (e.key === 'Escape') {
+        setSelectedCardId(null);
+        setZoomedCard(null);
+      } else if (e.key === 'Enter' && selectedCard && phase !== 'DISCARD_OVERFLOW') {
+        const u = checkCardUsable(selectedCard);
+        if (isComboStep && u.canCombo) {
+          e.preventDefault();
+          onComboAttack(selectedCard.id);
+          setSelectedCardId(null);
+        } else if (canSetClashCard && u.canPlayClash) {
+          e.preventDefault();
+          onSetClashCard(selectedCard.id);
+          setSelectedCardId(null);
+        } else if (phase === 'ACTION_PHASE' && isTurnPlayer && canChargeConcerto) {
+          e.preventDefault();
+          onChargeConcerto(selectedCard.id);
+          setSelectedCardId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
 
   // 카드별 사용 가능 여부 판별 (공식 룰: 일반 카드는 누구나, 비 리더 전용 카드는 서포터로 파티에 있어도 사용 가능, 리더 스킬만 리더 필수)
   const checkCardUsable = (card: ActionCard): { canPlayClash: boolean; canCombo: boolean; reason?: string } => {
@@ -293,6 +338,14 @@ export const HandView: React.FC<HandViewProps> = ({
         ) : (
           hand.map((card, idx) => {
             const { canPlayClash, canCombo, reason } = checkCardUsable(card);
+            const tactical = gameState ? computeCardTacticalPreview(gameState, controlledPlayerIndex, card) : null;
+            const liveCost = tactical ? tactical.effectiveCost : card.cost;
+            const liveCostDelta = tactical ? tactical.costDelta : 0;
+            const liveSpeed = tactical ? tactical.effectiveSpeed : (card.speed ?? null);
+            const liveSpeedDelta = tactical ? tactical.speedDelta : 0;
+            const liveDmg = tactical ? (isComboStep ? tactical.comboDamage : tactical.clashDamage) : card.damage;
+            const liveDmgDelta = tactical ? (isComboStep ? tactical.comboDamageDelta : tactical.clashDamageDelta) : 0;
+            const isLethalCard = ((canSetClashCard && canPlayClash) || (isComboStep && canCombo)) && liveDmg >= opponentHp && opponentHp > 0;
             const isSelected = selectedCardId === card.id || selectedOverflowCardIds.includes(card.id);
             const isHighlighted = (canSetClashCard && canPlayClash) || (isComboStep && canCombo);
 
@@ -432,10 +485,45 @@ export const HandView: React.FC<HandViewProps> = ({
                     </div>
 
                     <div className="flex items-center justify-between text-xs font-mono text-slate-300 bg-[#111624] px-2.5 py-1 border border-white/10">
-                      <span>COST <strong className="text-amber-300 font-black">{card.cost}</strong></span>
-                      <span>SPD <strong className="text-cyan-300 font-black">{card.speed ?? '-'}</strong></span>
-                      <span>DMG <strong className="text-red-400 font-black">{card.damage}</strong></span>
+                      <span>
+                        COST{' '}
+                        <strong className={liveCostDelta < 0 ? 'text-emerald-300 font-black' : liveCostDelta > 0 ? 'text-rose-400 font-black' : 'text-amber-300 font-black'}>
+                          {liveCost}
+                        </strong>
+                        {liveCostDelta !== 0 && (
+                          <span className={`ml-0.5 text-[10px] ${liveCostDelta < 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            ({liveCostDelta > 0 ? `+${liveCostDelta}` : liveCostDelta})
+                          </span>
+                        )}
+                      </span>
+                      <span>
+                        SPD{' '}
+                        <strong className={liveSpeedDelta > 0 ? 'text-amber-200 font-black' : 'text-cyan-300 font-black'}>
+                          {liveSpeed ?? '-'}
+                        </strong>
+                        {liveSpeedDelta > 0 && <span className="ml-0.5 text-[10px] text-amber-300">(+{liveSpeedDelta})</span>}
+                      </span>
+                      <span>
+                        DMG{' '}
+                        <strong className={liveDmgDelta > 0 ? 'text-emerald-300 font-black' : 'text-red-400 font-black'}>
+                          {liveDmg}
+                        </strong>
+                        {liveDmgDelta > 0 && <span className="ml-0.5 text-[10px] text-emerald-400">(+{liveDmgDelta})</span>}
+                      </span>
                     </div>
+
+                    {tactical && tactical.synergyTags.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {tactical.synergyTags.map((tag, tIdx) => (
+                          <span
+                            key={tIdx}
+                            className="px-1.5 py-0.5 text-[10px] font-black bg-emerald-950/90 text-emerald-200 border border-emerald-400/50 rounded"
+                          >
+                            ✦ {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     {card.description ? (
                       <div className="text-xs text-slate-100 leading-relaxed bg-[#0c101b] p-2.5 border border-white/10 font-medium whitespace-pre-line">
@@ -459,6 +547,16 @@ export const HandView: React.FC<HandViewProps> = ({
                     fallbackName={card.nameKr}
                     className="w-full h-full object-cover object-top group-hover:object-center transition-all duration-200"
                   />
+                  {!isPhone && idx < 8 && (
+                    <span className="absolute top-1 left-1 px-1 py-0.2 bg-black/75 border border-white/15 text-slate-300 font-mono text-[9px] font-bold rounded">
+                      {idx + 1}
+                    </span>
+                  )}
+                  {isLethalCard && (
+                    <span className="absolute bottom-1 inset-x-1 py-0.5 bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 text-slate-950 text-[10px] font-black text-center rounded shadow-[0_0_12px_rgba(249,115,22,0.9)] animate-pulse">
+                      🔥 킬각 ({liveDmg} DMG)
+                    </span>
+                  )}
                   {card.isRevealed && (
                     <span
                       className="absolute top-1 right-1 px-1.5 py-0.2 bg-amber-950/90 border border-amber-400/60 text-amber-200 text-[10px] font-black rounded shadow"
@@ -477,9 +575,26 @@ export const HandView: React.FC<HandViewProps> = ({
                     </span>
                   </div>
                   <div className={`flex items-center justify-between text-[10px] font-mono text-slate-300 bg-[#080b13] ${isPhone ? 'px-1 whitespace-nowrap' : 'sm:text-xs px-2'} py-0.5 rounded border border-white/5`}>
-                    <span title="비용">⚡<strong className="text-amber-300 font-black ml-0.5">{card.cost}</strong></span>
-                    <span title="속도">⏱<strong className="text-cyan-300 font-black ml-0.5">{card.speed ?? '-'}</strong></span>
-                    <span title="피해">⚔<strong className="text-red-400 font-black ml-0.5">{card.damage}</strong></span>
+                    <span title="실제 지불 비용">
+                      ⚡
+                      <strong className={`font-black ml-0.5 ${liveCostDelta < 0 ? 'text-emerald-300' : liveCostDelta > 0 ? 'text-rose-400' : 'text-amber-300'}`}>
+                        {liveCost}
+                      </strong>
+                    </span>
+                    <span title="실효 판정 속도">
+                      ⏱
+                      <strong className={`font-black ml-0.5 ${liveSpeedDelta > 0 ? 'text-amber-200' : 'text-cyan-300'}`}>
+                        {liveSpeed ?? '-'}
+                        {liveSpeedDelta > 0 ? '▲' : ''}
+                      </strong>
+                    </span>
+                    <span title="버프 반영 예상 피해">
+                      ⚔
+                      <strong className={`font-black ml-0.5 ${liveDmgDelta > 0 ? 'text-emerald-300' : 'text-red-400'}`}>
+                        {liveDmg}
+                        {liveDmgDelta > 0 ? `+` : ''}
+                      </strong>
+                    </span>
                   </div>
 
                   {/* 카드 효과 설명 텍스트 (호버하지 않아도 패에서 즉시 확인 가능) */}

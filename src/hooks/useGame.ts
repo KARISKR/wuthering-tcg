@@ -8,6 +8,7 @@ import {
 } from '../engine/gameEngine';
 import {
   selectAiClashCard,
+  type AiLevel,
 } from '../engine/aiPlayer';
 import { GameAction, GameEvent } from '../engine/events';
 import { LocalSource } from '../battle/LocalSource';
@@ -31,10 +32,18 @@ export function useGame(
   p1CustomDeck?: CustomDeckConfig | null,
   p0CustomName?: string,
   p1CustomName?: string,
-  initialSavedGameState?: GameState | null
+  initialSavedGameState?: GameState | null,
+  aiLevel: AiLevel = 'SMART'
 ) {
   // [Step B] BattleSource: LocalSource 인스턴스 보유
   const [localSource] = useState<LocalSource>(() => {
+    const resolvedP1Name =
+      p1CustomName ||
+      (initialGameMode === 'AI' && aiLevel === 'MASTER'
+        ? '솔라리스 마스터 AI'
+        : initialGameMode === 'AI' && aiLevel === 'BASIC'
+        ? '정찰대 입문 AI'
+        : p1CustomName);
     const initial = initialSavedGameState || createInitialGameState(
       p0PresetKey,
       p1PresetKey,
@@ -42,8 +51,11 @@ export function useGame(
       customDeck,
       p1CustomDeck,
       p0CustomName,
-      p1CustomName
+      resolvedP1Name
     );
+    if (initial.players[1].isAi) {
+      initial.players[1].aiLevel = aiLevel;
+    }
     return new LocalSource(initial);
   });
 
@@ -109,6 +121,13 @@ export function useGame(
   // 새 게임 시작
   const restartGame = useCallback(
     (newP0Preset = p0PresetKey, newP1Preset = p1PresetKey, newMode = gameState.gameMode) => {
+      const resolvedP1Name =
+        p1CustomName ||
+        (newMode === 'AI' && aiLevel === 'MASTER'
+          ? '솔라리스 마스터 AI'
+          : newMode === 'AI' && aiLevel === 'BASIC'
+          ? '정찰대 입문 AI'
+          : p1CustomName);
       const fresh = createInitialGameState(
         newP0Preset,
         newP1Preset,
@@ -116,8 +135,11 @@ export function useGame(
         customDeck,
         p1CustomDeck,
         p0CustomName,
-        p1CustomName
+        resolvedP1Name
       );
+      if (fresh.players[1].isAi) {
+        fresh.players[1].aiLevel = aiLevel;
+      }
       localSource.reset(fresh);
       startArgsRef.current = {
         p0PresetKey: newP0Preset,
@@ -136,7 +158,7 @@ export function useGame(
       setIsDrawFlightActive(false);
       isDrawingInProgress.current = false;
     },
-    [p0PresetKey, p1PresetKey, gameState.gameMode, customDeck, p1CustomDeck, p0CustomName, p1CustomName, localSource]
+    [p0PresetKey, p1PresetKey, gameState.gameMode, customDeck, p1CustomDeck, p0CustomName, p1CustomName, aiLevel, localSource]
   );
 
   // 게임 모드 변경 (AI 대전 <-> 1인 2역 <-> 온라인 P2P)

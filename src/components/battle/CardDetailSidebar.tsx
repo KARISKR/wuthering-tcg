@@ -9,6 +9,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { ActionCard, CharacterCard, ElementType, GameState, LogItem } from '../../types/tcg';
+import { computeCardTacticalPreview } from '../../engine/gameEngine';
 
 export interface CardDetailSidebarProps {
   isMobileBattle: boolean;
@@ -187,40 +188,106 @@ export const CardDetailSidebar: React.FC<CardDetailSidebarProps> = memo(({
                 )}
               </div>
 
-              {/* 택티컬 스탯 그리드 (크고 선명한 폰트) */}
-              <div className="bg-[#0c101b] p-2.5 sm:p-3 border border-white/10 grid grid-cols-3 gap-1.5 text-center shrink-0">
-                {previewCard.kind === 'ACTION' ? (
+              {/* 택티컬 스탯 그리드 (실시간 버프 반영 실효 수치 표시) */}
+              {(() => {
+                const ownerIdx: 0 | 1 =
+                  previewCard.kind === 'ACTION' && gameState.players[1].hand.some((h) => h.id === previewCard.id)
+                    ? 1
+                    : 0;
+                const live =
+                  previewCard.kind === 'ACTION'
+                    ? computeCardTacticalPreview(gameState, ownerIdx, previewCard)
+                    : null;
+                const activeDmg = live
+                  ? gameState.phase === 'COMBO_STEP'
+                    ? live.comboDamage
+                    : live.clashDamage
+                  : previewCard.kind === 'ACTION'
+                  ? previewCard.damage
+                  : 0;
+                const activeDmgDelta = live
+                  ? gameState.phase === 'COMBO_STEP'
+                    ? live.comboDamageDelta
+                    : live.clashDamageDelta
+                  : 0;
+
+                return (
                   <>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">COST</span>
-                      <strong className="text-base sm:text-lg text-[#f97316] font-mono font-black">{previewCard.cost}</strong>
+                    <div className="bg-[#0c101b] p-2.5 sm:p-3 border border-white/10 grid grid-cols-3 gap-1.5 text-center shrink-0">
+                      {previewCard.kind === 'ACTION' ? (
+                        <>
+                          <div className="flex flex-col">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">COST</span>
+                            <strong
+                              className={`text-base sm:text-lg font-mono font-black ${
+                                live && live.costDelta < 0
+                                  ? 'text-emerald-300'
+                                  : live && live.costDelta > 0
+                                  ? 'text-rose-400'
+                                  : 'text-[#f97316]'
+                              }`}
+                            >
+                              {live ? live.effectiveCost : previewCard.cost}
+                              {live && live.costDelta !== 0 ? ` (${live.costDelta > 0 ? `+${live.costDelta}` : live.costDelta})` : ''}
+                            </strong>
+                          </div>
+                          <div className="flex flex-col border-x border-white/10">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">SPEED</span>
+                            <strong
+                              className={`text-base sm:text-lg font-mono font-black ${
+                                live && live.speedDelta > 0 ? 'text-amber-300' : 'text-[#22d3ee]'
+                              }`}
+                            >
+                              {live ? (live.effectiveSpeed ?? '-') : (previewCard.speed ?? '-')}
+                              {live && live.speedDelta > 0 ? ` (+${live.speedDelta})` : ''}
+                            </strong>
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">
+                              {gameState.phase === 'COMBO_STEP' ? 'COMBO DMG' : 'DAMAGE'}
+                            </span>
+                            <strong
+                              className={`text-base sm:text-lg font-mono font-black ${
+                                activeDmgDelta > 0 ? 'text-emerald-300' : 'text-red-400'
+                              }`}
+                            >
+                              {activeDmg}
+                              {activeDmgDelta > 0 ? ` (+${activeDmgDelta})` : ''}
+                            </strong>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="flex flex-col">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">LEVEL</span>
+                            <strong className="text-base sm:text-lg text-[#f97316] font-mono font-black">Lv.{previewCard.level}</strong>
+                          </div>
+                          <div className="flex flex-col border-x border-white/10">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">ELEMENT</span>
+                            <strong className="text-base sm:text-lg text-[#22d3ee] font-black">{getElementKr(previewCard.element)}</strong>
+                          </div>
+                          <div className="flex flex-col">
+                            <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">WEAPON</span>
+                            <strong className="text-base sm:text-lg text-slate-200 font-black">{officialPreview?.weaponType || '직검'}</strong>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    <div className="flex flex-col border-x border-white/10">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">SPEED</span>
-                      <strong className="text-base sm:text-lg text-[#22d3ee] font-mono font-black">{previewCard.speed ?? '-'}</strong>
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">DAMAGE</span>
-                      <strong className="text-base sm:text-lg text-red-400 font-mono font-black">{previewCard.damage}</strong>
-                    </div>
+                    {live && live.synergyTags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 shrink-0">
+                        {live.synergyTags.map((tag, idx) => (
+                          <span
+                            key={idx}
+                            className="px-2 py-0.5 text-[11px] font-black bg-emerald-950/90 text-emerald-200 border border-emerald-400/50 rounded"
+                          >
+                            ✦ {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </>
-                ) : (
-                  <>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">LEVEL</span>
-                      <strong className="text-base sm:text-lg text-[#f97316] font-mono font-black">Lv.{previewCard.level}</strong>
-                    </div>
-                    <div className="flex flex-col border-x border-white/10">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">ELEMENT</span>
-                      <strong className="text-base sm:text-lg text-[#22d3ee] font-black">{getElementKr(previewCard.element)}</strong>
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="text-[10px] sm:text-xs font-mono font-bold text-slate-400">WEAPON</span>
-                      <strong className="text-base sm:text-lg text-slate-200 font-black">{officialPreview?.weaponType || '직검'}</strong>
-                    </div>
-                  </>
-                )}
-              </div>
+                );
+              })()}
 
               {/* 공명 스킬 텍스트 (오렌지/시안 하이라이트 단말기 창 - 넉넉한 줄간격 및 가독성) */}
               <div className="relative bg-[#0c101b] p-3 border border-[#f97316]/40 space-y-1.5 shrink-0">
