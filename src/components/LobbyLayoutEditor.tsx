@@ -5,11 +5,14 @@ export interface LobbyLayoutConfig {
   characterScale: number; // 0.4 ~ 2.0 (기본 1.0)
   characterX: number; // -400 ~ 400px (기본 0)
   characterY: number; // -300 ~ 300px (기본 0)
-  logoScale: number; // 0.5 ~ 1.8 (기본 1.0)
-  logoGap: number; // 10 ~ 120px (기본 40)
-  uiScale: number; // 0.8 ~ 1.5 (기본 1.25)
-  bgDim: number; // 0 ~ 80% (배경 어둡기/투명도, 기본 30)
+  logoScale: number; // 0.5 ~ 1.8 (기본 0.8)
+  logoGap: number; // 0 ~ 120px (기본 110)
+  uiScale: number; // 0.8 ~ 1.5 (기본 1.2)
+  bgDim: number; // 0 ~ 80% (배경 어둡기/투명도, 기본 0)
   bgBlur: number; // 0 ~ 10px (배경 블러, 기본 0)
+  bgScale: number; // 1.0 ~ 2.2 (배경 이미지 확대, 기본 1.0)
+  bgPosX: number; // 0 ~ 100% (배경 가로 기준점, 기본 50)
+  bgPosY: number; // 0 ~ 100% (배경 세로 기준점, 기본 50)
 }
 
 export const DEFAULT_LOBBY_LAYOUT: LobbyLayoutConfig = {
@@ -21,9 +24,12 @@ export const DEFAULT_LOBBY_LAYOUT: LobbyLayoutConfig = {
   uiScale: 1.2,
   bgDim: 0,
   bgBlur: 0,
+  bgScale: 1.0,
+  bgPosX: 50,
+  bgPosY: 50,
 };
 
-export const LOBBY_LAYOUT_STORAGE_KEY = 'wuthering_lobby_layout_v9';
+export const LOBBY_LAYOUT_STORAGE_KEY = 'wuthering_lobby_layout_v10';
 
 export function loadLobbyLayout(): LobbyLayoutConfig {
   try {
@@ -35,6 +41,9 @@ export function loadLobbyLayout(): LobbyLayoutConfig {
         ...parsed,
         bgDim: parsed.bgDim !== undefined ? parsed.bgDim : DEFAULT_LOBBY_LAYOUT.bgDim,
         bgBlur: parsed.bgBlur !== undefined ? parsed.bgBlur : DEFAULT_LOBBY_LAYOUT.bgBlur,
+        bgScale: parsed.bgScale !== undefined ? parsed.bgScale : DEFAULT_LOBBY_LAYOUT.bgScale,
+        bgPosX: parsed.bgPosX !== undefined ? parsed.bgPosX : DEFAULT_LOBBY_LAYOUT.bgPosX,
+        bgPosY: parsed.bgPosY !== undefined ? parsed.bgPosY : DEFAULT_LOBBY_LAYOUT.bgPosY,
       };
     }
   } catch (e) {
@@ -148,7 +157,7 @@ export const LobbyLayoutEditor: React.FC<LobbyLayoutEditorProps> = ({
       </div>
 
       {/* 컨트롤 슬라이더 목록 */}
-      <div className="p-4 flex flex-col gap-4 text-xs">
+      <div className="p-4 flex flex-col gap-3.5 text-xs max-h-[68vh] overflow-y-auto custom-scrollbar">
 
         {/* 4. '명조 배틀' 로고 크기 */}
         <div className="flex flex-col gap-1.5">
@@ -213,7 +222,64 @@ export const LobbyLayoutEditor: React.FC<LobbyLayoutEditorProps> = ({
           />
         </div>
 
-        {/* 7. 배경 어둡기 / 투명도 (Dim) */}
+        {/* 7. 배경 이미지 줌 & 위치 구도 조절 */}
+        <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-800">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between items-center font-bold">
+              <span className="flex items-center gap-1.5 text-emerald-300">
+                <ZoomIn className="w-3.5 h-3.5" /> 배경 확대 (Zoom)
+              </span>
+              <span className="font-mono text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-500/30">
+                {Math.round((layout.bgScale ?? 1) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={1.0}
+              max={2.2}
+              step={0.02}
+              value={layout.bgScale ?? 1.0}
+              onChange={(e) => update('bgScale', parseFloat(e.target.value))}
+              className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between items-center font-bold">
+                <span className="text-slate-300">가로 위치 (X)</span>
+                <span className="font-mono text-slate-300">{layout.bgPosX ?? 50}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={layout.bgPosX ?? 50}
+                onChange={(e) => update('bgPosX', parseInt(e.target.value))}
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <div className="flex justify-between items-center font-bold">
+                <span className="text-slate-300">세로 위치 (Y)</span>
+                <span className="font-mono text-slate-300">{layout.bgPosY ?? 50}%</span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={layout.bgPosY ?? 50}
+                onChange={(e) => update('bgPosY', parseInt(e.target.value))}
+                className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-emerald-400"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 8. 배경 어둡기 / 투명도 (Dim) */}
         <div className="flex flex-col gap-1.5 pt-2 border-t border-slate-800">
           <div className="flex justify-between items-center font-bold">
             <span className="flex items-center gap-1.5 text-cyan-300">
@@ -227,13 +293,13 @@ export const LobbyLayoutEditor: React.FC<LobbyLayoutEditorProps> = ({
             type="range"
             min={0}
             max={80}
-            step={5}
+            step={1}
             value={layout.bgDim}
             onChange={(e) => update('bgDim', parseInt(e.target.value))}
             className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
           />
           <div className="flex justify-between text-[10px] text-slate-500 font-mono">
-            <span>0% (원본 100% 밝기)</span>
+            <span>0% (순수 원본 밝기)</span>
             <span>80% (어둡게 UI 집중)</span>
           </div>
         </div>

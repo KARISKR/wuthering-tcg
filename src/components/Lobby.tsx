@@ -516,21 +516,26 @@ export const Lobby: React.FC<LobbyProps> = ({
   );
   return (
     <div className="relative min-h-screen w-full bg-[#080b13] text-slate-100 flex flex-col overflow-x-hidden selection:bg-amber-500/30 selection:text-amber-200">
-      {/* 통짜 배경화면: 신규 메인 로비 공식 일러스트 (1920w Full-Bleed Wallpaper) */}
+      {/* 통짜 배경화면: 5K 원본 해상도 일러스트 (줌·위치·어둡기 사용자 제어) */}
       <div
-        className="fixed inset-0 z-0 pointer-events-none transition-all duration-200"
+        className="fixed inset-0 z-0 pointer-events-none transition-all duration-150"
         style={{
-          backgroundImage: `url('/images/bg-lobby-main.jpg?v=5')`,
-          backgroundPosition: 'center center',
+          backgroundImage: `url('/images/bg-lobby-main.jpg?v=6')`,
+          backgroundPosition: `${layout.bgPosX ?? 50}% ${layout.bgPosY ?? 50}%`,
           backgroundSize: 'cover',
           backgroundRepeat: 'no-repeat',
-          opacity: 1 - ((layout.bgDim ?? 30) / 100),
+          transform: (layout.bgScale ?? 1) !== 1 ? `scale(${layout.bgScale})` : undefined,
+          transformOrigin: `${layout.bgPosX ?? 50}% ${layout.bgPosY ?? 50}%`,
           filter: (layout.bgBlur ?? 0) > 0 ? `blur(${layout.bgBlur}px)` : undefined,
         }}
       />
-      {/* 텍스트 및 UI 가독성을 위한 은은한 다크 비네트 & 앰비언트 오버레이 */}
-      <div className="fixed inset-0 z-0 bg-gradient-to-b from-[#080b13]/35 via-transparent to-[#080b13]/60 pointer-events-none" />
-      <div className="fixed inset-0 z-0 bg-[radial-gradient(ellipse_90%_70%_at_50%_-10%,rgba(34,211,238,0.06),transparent_70%)] pointer-events-none" />
+      {/* 배경 어둡기(Dim) 오버레이: 0%일 때 완전 투명(순수 원본 밝기 그대로) */}
+      {(layout.bgDim ?? 0) > 0 && (
+        <div
+          className="fixed inset-0 z-0 bg-[#080b13] pointer-events-none transition-opacity duration-150"
+          style={{ opacity: (layout.bgDim ?? 0) / 100 }}
+        />
+      )}
 
       {/* [로비 개편 2026-11] 상단 바: 로고 · 개발자 도구 · 앱 설치 · 축약형 BGM 플레이어 (가운데 탭 메뉴 제거) */}
       <header className="relative z-30 h-14 short:h-12 sm:h-15 border-b border-white/[0.08] bg-[#090b11]/85 backdrop-blur-xl px-3 sm:px-8 flex items-center justify-between gap-2">
