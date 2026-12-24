@@ -7,12 +7,14 @@ import {
   chargeConcerto,
   cloneGameState,
   decideClash,
+  doesCharMatchIntroTarget,
   executeComboAttack,
   executeEndPhase,
   findEvolutionCard,
   finishComboStep,
   getAllCardsInSlot,
   getEffectiveCardCost,
+  getIntroSkillTargetChar,
   isEchoCard,
   isIntroSkillCard,
   isNormalAttackCard,
@@ -37,6 +39,51 @@ function slotHasCode(slot: CharacterCard | null | undefined, prefix: string): bo
   return getAllCardsInSlot(slot).some((c) => baseCode(c.code) === prefix);
 }
 
+const KEY_FINISHER_CODES = new Set([
+  'BP01-049',
+  'SD02-011',
+  'BP01-062',
+  'BP01-048',
+  'BP01-056',
+  'SD01-022',
+  'SD02-022',
+  'BP01-070',
+]);
+
+/** 손패에서 가장 약한(충전·버리기 우선) 카드를 선택한다. 핵심 피니셔는 최후순위로 보호 */
+function pickWeakestHandCard(p: PlayerState): ActionCard | null {
+  if (p.hand.length === 0) return null;
+  let bestCard = p.hand[0];
+  let lowestScore = Infinity;
+
+  for (const c of p.hand) {
+    const bc = baseCode(c.code);
+    let score = 0;
+
+    if (isEchoCard(c) && c.cost === 0) {
+      score -= 20;
+    } else if (KEY_FINISHER_CODES.has(bc)) {
+      score += 50;
+    }
+
+    if (!canPlayerUseActionCard(p.slots, c, p.actionArea).canUse) {
+      score -= 8;
+    } else if (getEffectiveCardCost(p, c) > p.concertoZone.length + 1) {
+      score -= 4;
+    }
+
+    if (isIntroSkillCard(c)) score += 1;
+    const hintBonus = getCardEffect(bc)?.aiHint?.baseBonus ?? 0;
+    score += c.damage * 2.0 + (c.speed ?? 6) * 0.4 + (c.pursuitCount ?? 0) * 1.5 + hintBonus * 0.5;
+
+    if (score < lowestScore) {
+      lowestScore = score;
+      bestCard = c;
+    }
+  }
+  return bestCard;
+}
+
 /** 단일 플레이어의 보드·패·자원·생명력 종합 정적 평가 함수 */
 function scorePlayerSide(p: PlayerState, opp: PlayerState): number {
   let score = 0;
@@ -56,22 +103,37 @@ function scorePlayerSide(p: PlayerState, opp: PlayerState): number {
     score += ch.level === 2 ? 6.2 : ch.level === 1 ? 2.8 : 0;
     const stackCodes = getAllCardsInSlot(ch).map((c) => baseCode(c.code));
     if (stackCodes.includes('SD01-001')) score += 4.2; // 방랑자(여) Lv.2 매 턴 +1 드로우
+    if (stackCodes.includes('SD02-001')) score += 4.0; // 방랑자(남) Lv.2 매 턴 종료 +1 드로우
+    if (stackCodes.includes('BP01-002')) score += 2.4; // 카멜리아 Lv.2 턴당 첫 피해 -1
     if (stackCodes.includes('BP01-006')) score += 2.6; // 파수인 Lv.2 힐 드로우
     if (stackCodes.includes('SD01-005')) score += 2.8; // 치샤 Lv.2 리더스킬 +3
     if (stackCodes.includes('BP01-011')) score += 2.8; // 앙코 Lv.2 적색 +1
+    if (stackCodes.includes('BP01-022')) score += 1.8; // 양양 Lv.2
+    if (stackCodes.includes('BP01-029')) score += k === 'leader' ? 2.2 : 1.0; // 금희 Lv.1 적색 승리 +2딜
     if (k === 'leader') {
       if (stackCodes.includes('BP01-001')) score += 2.4; // 카멜리아 Lv.2 리더
       if (stackCodes.includes('SD02-005')) score += 2.5; // 금희 Lv.2 리더
+      if (stackCodes.includes('BP01-028')) score += 2.6; // 금희 Lv.2 덱 위 5장 금희 드로우
       if (stackCodes.includes('BP01-007')) score += 2.5; // 파수인 Lv.2 배틀 5장 보충
       if (stackCodes.includes('BP01-025')) score += 2.4; // 치샤 Lv.2 배틀 종료 3번
+      if (stackCodes.includes('BP01-031')) score += 2.2; // 산화 Lv.2 청색 승리 추격3 + 리더교체
+      if (stackCodes.includes('BP01-019')) score += 2.0; // 남랑자 Lv.2 녹색 추격3
+      if (stackCodes.includes('BP01-016')) score += 2.0; // 여랑자 Lv.2 녹>청 8장 드로우
     }
   }
 
   // 3) 손패 매수 및 질적 가치
   score += Math.min(p.hand.length, 8) * 1.55;
+  let usableClashCount = 0;
   let hasTp002 = false;
   let hasBp050 = p.dropZone.some((dc) => baseCode(dc.code) === 'BP01-050');
   for (const c of p.hand) {
+    if (
+      p.concertoZone.length >= getEffectiveCardCost(p, c) &&
+      canPlayerUseActionCard(p.slots, c, p.actionArea).canUse
+    ) {
+      usableClashCount++;
+    }
     const cCode = baseCode(c.code);
     if (cCode === 'TP01-002') hasTp002 = true;
     if (cCode === 'BP01-050') hasBp050 = true;
@@ -81,6 +143,7 @@ function scorePlayerSide(p: PlayerState, opp: PlayerState): number {
     const hint = getCardEffect(cCode)?.aiHint;
     if (hint?.baseBonus) score += hint.baseBonus * 0.4;
   }
+  if (usableClashCount === 0) score -= 3.5;
   if (hasTp002 && hasBp050) score += 1.4;
 
   // 4) 협주 자원 및 0코스트 프리즘 에코 시너지
@@ -211,7 +274,7 @@ function inferOpponentClashResponses(
     return canPlayerUseActionCard(opp.slots, tpl).canUse;
   });
 
-  // 색상별 사전 확률 추정
+  // 색상별 사전 확률 추정 (공개된 리더 아키타입 및 공개 영역 색상 비율 반영)
   const oppIsActive = state.activePlayerIndex === oppIdx;
   const colorPrior: Record<CardColor, number> = oppIsActive
     ? { RED: 0.54, GREEN: 0.28, BLUE: 0.18 }
@@ -222,20 +285,129 @@ function inferOpponentClashResponses(
     colorPrior.RED -= 0.10;
   }
 
+  const leaderName = `${opp.slots.leader?.characterName || ''} ${opp.slots.leader?.nameKr || ''}`;
+  if (
+    leaderName.includes('카멜리아') ||
+    leaderName.includes('앙코') ||
+    leaderName.includes('치샤') ||
+    leaderName.includes('금희')
+  ) {
+    colorPrior.RED += 0.10;
+    colorPrior.BLUE -= 0.05;
+    colorPrior.GREEN -= 0.05;
+  } else if (leaderName.includes('파수인') || leaderName.includes('방랑자')) {
+    colorPrior.GREEN += 0.08;
+    colorPrior.RED -= 0.04;
+    colorPrior.BLUE -= 0.04;
+  } else if (leaderName.includes('양양') || leaderName.includes('산화')) {
+    colorPrior.BLUE += 0.08;
+    colorPrior.RED -= 0.04;
+    colorPrior.GREEN -= 0.04;
+  }
+
+  const visibleZoneCards = [...opp.dropZone, ...opp.concertoZone];
+  if (visibleZoneCards.length >= 3) {
+    const colorCounts: Record<CardColor, number> = { RED: 0, GREEN: 0, BLUE: 0 };
+    for (const vc of visibleZoneCards) {
+      if (vc.kind === 'ACTION' && (vc.color === 'RED' || vc.color === 'GREEN' || vc.color === 'BLUE')) {
+        colorCounts[vc.color]++;
+      }
+    }
+    const visTotal = colorCounts.RED + colorCounts.GREEN + colorCounts.BLUE;
+    if (visTotal > 0) {
+      colorPrior.RED = colorPrior.RED * 0.78 + (colorCounts.RED / visTotal) * 0.22;
+      colorPrior.GREEN = colorPrior.GREEN * 0.78 + (colorCounts.GREEN / visTotal) * 0.22;
+      colorPrior.BLUE = colorPrior.BLUE * 0.78 + (colorCounts.BLUE / visTotal) * 0.22;
+    }
+  }
+
+  colorPrior.RED = Math.max(0.12, colorPrior.RED);
+  colorPrior.GREEN = Math.max(0.12, colorPrior.GREEN);
+  colorPrior.BLUE = Math.max(0.12, colorPrior.BLUE);
+  const priorSum = colorPrior.RED + colorPrior.GREEN + colorPrior.BLUE;
+  colorPrior.RED /= priorSum;
+  colorPrior.GREEN /= priorSum;
+  colorPrior.BLUE /= priorSum;
+
+  const isEncoreLeader = leaderName.includes('앙코');
+  const calcOppEffSpeed = (c: ActionCard): number => {
+    let spd = c.speed ?? 6;
+    const bc = baseCode(c.code);
+    if (slotHasCode(opp.slots.leader, 'BP01-027') && c.color === 'RED') spd += 1;
+    if (
+      c.color === 'BLUE' &&
+      (slotHasCode(opp.slots.leader, 'BP01-023') || slotHasCode(opp.slots.leader, 'BP01-022'))
+    ) {
+      spd += 2;
+    }
+    if (bc === 'BP01-059' && isEncoreLeader) spd = Math.max(spd, 10);
+    if (bc === 'TP01-001' && opp.hasDominance) spd = Math.max(spd, 14);
+    if (bc === 'TP01-003' && opp.hasDominance && isEncoreLeader) spd = Math.max(spd, 18);
+    const plugin = getCardEffect(bc);
+    if (plugin?.calcBattleSpeed) {
+      const customSpd = plugin.calcBattleSpeed({
+        state,
+        player: opp,
+        opponent: state.players[other(oppIdx)],
+        card: c,
+        baseSpeed: spd,
+      });
+      if (typeof customSpd === 'number') spd = customSpd;
+    }
+    return spd;
+  };
+
+  const GREEN_STAPLES = new Set(['SD02-010', 'BP01-057', 'BP01-058', 'SD01-015', 'SD01-021', 'SD02-021']);
+  const BLUE_STAPLES = new Set(['BP01-076', 'BP01-069', 'SD02-008', 'BP01-045', 'BP01-064']);
+
   const pickTopByColor = (color: CardColor, limit: number): ActionCard[] => {
     const list = legalPool.filter((c) => c.color === color && !isIntroSkillCard(c));
+    if (list.length === 0) return [];
+
+    if (color === 'RED') {
+      const bySpeed = [...list].sort((a, b) => {
+        const diff = calcOppEffSpeed(b) - calcOppEffSpeed(a);
+        return diff !== 0 ? diff : b.damage - a.damage;
+      });
+      const byBurst = [...list].sort((a, b) => {
+        const scoreA = a.damage * 2.4 + calcOppEffSpeed(a) * 0.4 + (a.pursuitCount ?? 0) * 1.2;
+        const scoreB = b.damage * 2.4 + calcOppEffSpeed(b) * 0.4 + (b.pursuitCount ?? 0) * 1.2;
+        return scoreB - scoreA;
+      });
+      const out: ActionCard[] = [{ ...bySpeed[0], id: `virt-opp-${bySpeed[0].code}-0` }];
+      if (limit > 1) {
+        const distinctBurst = byBurst.find((c) => baseCode(c.code) !== baseCode(bySpeed[0].code)) || byBurst[1];
+        if (distinctBurst) {
+          out.push({ ...distinctBurst, id: `virt-opp-${distinctBurst.code}-1` });
+        }
+      }
+      return out;
+    }
+
+    if (color === 'GREEN') {
+      list.sort((a, b) => {
+        const bcA = baseCode(a.code);
+        const bcB = baseCode(b.code);
+        const scoreA =
+          calcOppEffSpeed(a) * 0.9 + (a.pursuitCount ?? 0) * 1.4 + (GREEN_STAPLES.has(bcA) ? 6 : 0);
+        const scoreB =
+          calcOppEffSpeed(b) * 0.9 + (b.pursuitCount ?? 0) * 1.4 + (GREEN_STAPLES.has(bcB) ? 6 : 0);
+        return scoreB - scoreA;
+      });
+      return list.slice(0, limit).map((c, idx) => ({ ...c, id: `virt-opp-${c.code}-${idx}` }));
+    }
+
+    // BLUE
     list.sort((a, b) => {
-      const scoreA = a.damage * 2.1 + (a.speed ?? 6) * 0.65 + (a.pursuitCount ?? 0) * 1.3;
-      const scoreB = b.damage * 2.1 + (b.speed ?? 6) * 0.65 + (b.pursuitCount ?? 0) * 1.3;
+      const bcA = baseCode(a.code);
+      const bcB = baseCode(b.code);
+      const scoreA =
+        a.damage * 2.5 + (a.pursuitCount ?? 0) * 1.8 + (BLUE_STAPLES.has(bcA) ? 5 : 0);
+      const scoreB =
+        b.damage * 2.5 + (b.pursuitCount ?? 0) * 1.8 + (BLUE_STAPLES.has(bcB) ? 5 : 0);
       return scoreB - scoreA;
     });
-    const out: ActionCard[] = [];
-    if (list[0]) out.push({ ...list[0], id: `virt-opp-${list[0].code}-0` });
-    if (limit > 1 && list.length > 2) {
-      const mid = list[Math.min(2, list.length - 1)];
-      out.push({ ...mid, id: `virt-opp-${mid.code}-1` });
-    }
-    return out;
+    return list.slice(0, limit).map((c, idx) => ({ ...c, id: `virt-opp-${c.code}-${idx}` }));
   };
 
   const responses: Array<{ card: ActionCard | null; weight: number }> = [];
@@ -252,15 +424,31 @@ function inferOpponentClashResponses(
   }
 
   // 비공개 손패가 남아 있을 때만 미지의 응수 분포를 혼합
+  // 상위 4개 슬라이스(runMasterActionPhase)에 Red-fast, Red-burst, Green-top, Blue-top이 모두 포함되도록 순서 배치
   if (unknownHandCount > 0 || responses.length === 0) {
     const unkShare = responses.length > 0 ? Math.max(0.15, unknownHandCount / opp.hand.length) : 1.0;
     const reds = pickTopByColor('RED', 2);
-    const greens = pickTopByColor('GREEN', 1);
-    const blues = pickTopByColor('BLUE', 1);
+    const greens = pickTopByColor('GREEN', 2);
+    const blues = pickTopByColor('BLUE', 2);
 
-    reds.forEach((c, idx) => responses.push({ card: c, weight: unkShare * colorPrior.RED * (idx === 0 ? 0.6 : 0.4) }));
-    greens.forEach((c) => responses.push({ card: c, weight: unkShare * colorPrior.GREEN }));
-    blues.forEach((c) => responses.push({ card: c, weight: unkShare * colorPrior.BLUE }));
+    if (reds[0]) {
+      responses.push({ card: reds[0], weight: unkShare * colorPrior.RED * (reds.length > 1 ? 0.55 : 1.0) });
+    }
+    if (reds[1]) {
+      responses.push({ card: reds[1], weight: unkShare * colorPrior.RED * 0.45 });
+    }
+    if (greens[0]) {
+      responses.push({ card: greens[0], weight: unkShare * colorPrior.GREEN * (greens.length > 1 ? 0.65 : 1.0) });
+    }
+    if (blues[0]) {
+      responses.push({ card: blues[0], weight: unkShare * colorPrior.BLUE * (blues.length > 1 ? 0.65 : 1.0) });
+    }
+    if (greens[1]) {
+      responses.push({ card: greens[1], weight: unkShare * colorPrior.GREEN * 0.35 });
+    }
+    if (blues[1]) {
+      responses.push({ card: blues[1], weight: unkShare * colorPrior.BLUE * 0.35 });
+    }
   }
 
   if (responses.length === 0) {
@@ -313,7 +501,17 @@ export function selectMasterClashCard(
   // 상대가 이미 카드를 세트했더라도 비공개 정보이므로 추론 분포로만 시뮬레이션 (공정한 수읽기)
   const oppResponses = inferOpponentClashResponses(state, oppIdx);
   const nonIntroExists = usable.some((c) => !isIntroSkillCard(c));
-  const candidates = nonIntroExists ? usable.filter((c) => !isIntroSkillCard(c)) : usable;
+  const rawCandidates = nonIntroExists ? usable.filter((c) => !isIntroSkillCard(c)) : usable;
+  let candidates = rawCandidates;
+  if (rawCandidates.length > 6) {
+    const seen = new Set<string>();
+    candidates = rawCandidates.filter((c) => {
+      const bc = baseCode(c.code);
+      if (seen.has(bc)) return false;
+      seen.add(bc);
+      return true;
+    });
+  }
 
   return withFxMuted(() =>
     withSandboxRng(state.turn * 97 + aiIdx * 31 + me.hand.length, () => {
@@ -324,6 +522,7 @@ export function selectMasterClashCard(
         const myCard = candidates[cIdx];
         let expected = 0;
         let worstOutcome = Infinity;
+        let bestOutcome = -Infinity;
 
         for (let rIdx = 0; rIdx < oppResponses.length; rIdx++) {
           const { card: oppVirtualCard, weight } = oppResponses[rIdx];
@@ -376,10 +575,14 @@ export function selectMasterClashCard(
           const val = evaluateBoardState(after, aiIdx);
           expected += weight * val;
           if (val < worstOutcome) worstOutcome = val;
+          if (val > bestOutcome) bestOutcome = val;
         }
 
-        // 치명타 패배(-10000) 회피 성향(Risk-Aversion) 강하게 반영: 생존 가능한 수가 있으면 즉사 분기를 철저히 회피
-        const blendedScore = expected + (worstOutcome <= -9000 ? -2500.0 : Math.min(0, worstOutcome) * 0.12);
+        // 치명타 패배(-10000) 회피 성향(Risk-Aversion) + 확정 킬각 생성 보너스 반영
+        const blendedScore =
+          expected +
+          (worstOutcome <= -9000 ? -2500.0 : Math.min(0, worstOutcome) * 0.10) +
+          (bestOutcome >= 9000 ? 35.0 : 0);
         if (blendedScore > bestExpectedScore) {
           bestExpectedScore = blendedScore;
           bestCardId = myCard.id;
@@ -391,9 +594,27 @@ export function selectMasterClashCard(
   );
 }
 
+function findIntroSwapSlot(p: PlayerState, card: ActionCard): 'leftSupport' | 'rightSupport' | undefined {
+  if (!isIntroSkillCard(card)) return undefined;
+  const targetName = getIntroSkillTargetChar(card);
+  const matched = (['leftSupport', 'rightSupport'] as const).find((k) =>
+    doesCharMatchIntroTarget(p.slots[k], targetName)
+  );
+  if (matched && p.slots[matched]) return matched;
+  return p.slots.leftSupport ? 'leftSupport' : p.slots.rightSupport ? 'rightSupport' : undefined;
+}
+
+function comboExplorePriority(p: PlayerState, c: ActionCard): number {
+  const effCost = getEffectiveCardCost(p, c);
+  if (isIntroSkillCard(c)) return 100 - effCost * 5;
+  if (effCost === 0 && c.damage === 0) return 90;
+  const dpc = c.damage / Math.max(0.5, effCost);
+  return dpc * 10 + c.damage * 2 - effCost;
+}
+
 /**
  * [MASTER 연격 시퀀스 완전 탐색기]
- * 현재 손패의 가용 적색 카드들에 대해 깊이 우선 탐색(최대 28 노드)으로 실제 executeComboAttack + finishComboStep을
+ * 현재 손패의 가용 적색 카드들에 대해 깊이 우선 탐색(최대 64 노드, 깊이 6)으로 실제 executeComboAttack + finishComboStep을
  * 실행해 확정 킬각(Lethal) 순서 또는 배틀 종료 스텝(TP01-002 회수, 치샤 Lv.2 번 데미지 등) 포함 최고 보드 가치 순서를 찾는다.
  */
 export function runMasterComboStep(
@@ -406,12 +627,14 @@ export function runMasterComboStep(
     return finishComboStep(state, aiIdx);
   }
 
-  const playableReds = me.hand.filter(
-    (c) =>
-      c.color === 'RED' &&
-      me.concertoZone.length >= getEffectiveCardCost(me, c) &&
-      canPlayerUseActionCard(me.slots, c, me.actionArea).canUse
-  );
+  const playableReds = me.hand
+    .filter(
+      (c) =>
+        c.color === 'RED' &&
+        me.concertoZone.length >= getEffectiveCardCost(me, c) &&
+        canPlayerUseActionCard(me.slots, c, me.actionArea).canUse
+    )
+    .sort((a, b) => comboExplorePriority(me, b) - comboExplorePriority(me, a));
   if (playableReds.length === 0) {
     return finishComboStep(state, aiIdx);
   }
@@ -424,12 +647,13 @@ export function runMasterComboStep(
       baseSim.players[1].isAi = true;
 
       // 기준점: 지금 즉시 연격을 멈추고 배틀 페이즈를 종료했을 때의 보드 점수
-      // (단, 아낀 손패가 다음 턴 대결 자원으로 남는 가치를 보존)
+      // (상대 저체력(<=8)에서는 칩 데미지를 포기하지 않도록 stop bias 0 적용)
       const stoppedState = flushSimulatedChoices(finishComboStep(cloneGameState(baseSim), aiIdx));
-      let bestScore = evaluateBoardState(stoppedState, aiIdx) + 0.35; // 무의미한 0딜 덤핑 방지 임계값
+      const stopBias = baseSim.players[other(aiIdx)].hp <= 8 ? 0 : 0.15;
+      let bestScore = evaluateBoardState(stoppedState, aiIdx) + stopBias;
       let bestActionCardId: string | null = null;
       let nodesVisited = 0;
-      const MAX_NODES = 28;
+      const MAX_NODES = 64;
 
       const dfs = (cur: GameState, firstCardId: string, depth: number) => {
         if (nodesVisited >= MAX_NODES) return;
@@ -456,26 +680,29 @@ export function runMasterComboStep(
           bestActionCardId = firstCardId;
         }
 
-        if (cur.phase !== 'COMBO_STEP' || depth >= 4) return;
+        if (cur.phase !== 'COMBO_STEP' || depth >= 6) return;
         const p = cur.players[aiIdx];
         if (!p.comboUnlimited && p.comboCount <= 0) return;
 
-        // 중복 코드 카드는 한 번만 분기하여 탐색 폭 절감
+        // 중복 코드 카드는 한 번만 분기하며, 변주/0코스트 버프·고효율 딜 카드를 우선 탐색
         const seenCodes = new Set<string>();
-        const nextReds = p.hand.filter((c) => {
-          if (c.color !== 'RED') return false;
-          const bc = baseCode(c.code);
-          if (seenCodes.has(bc)) return false;
-          if (p.concertoZone.length < getEffectiveCardCost(p, c)) return false;
-          if (!canPlayerUseActionCard(p.slots, c, p.actionArea).canUse) return false;
-          seenCodes.add(bc);
-          return true;
-        });
+        const nextReds = p.hand
+          .filter((c) => {
+            if (c.color !== 'RED') return false;
+            const bc = baseCode(c.code);
+            if (seenCodes.has(bc)) return false;
+            if (p.concertoZone.length < getEffectiveCardCost(p, c)) return false;
+            if (!canPlayerUseActionCard(p.slots, c, p.actionArea).canUse) return false;
+            seenCodes.add(bc);
+            return true;
+          })
+          .sort((a, b) => comboExplorePriority(p, b) - comboExplorePriority(p, a));
 
         for (const rc of nextReds) {
           if (nodesVisited >= MAX_NODES) break;
           const branch = cloneGameState(cur);
-          const res = executeComboAttack(branch, aiIdx, rc.id);
+          const swapSlot = findIntroSwapSlot(branch.players[aiIdx], rc);
+          const res = executeComboAttack(branch, aiIdx, rc.id, undefined, undefined, swapSlot);
           if (!res.success) continue;
           const afterCombo = flushSimulatedChoices(res.newState);
           dfs(afterCombo, firstCardId, depth + 1);
@@ -489,7 +716,8 @@ export function runMasterComboStep(
         rootSeenCodes.add(bc);
 
         const branch = cloneGameState(baseSim);
-        const res = executeComboAttack(branch, aiIdx, rootCard.id);
+        const swapSlot = findIntroSwapSlot(branch.players[aiIdx], rootCard);
+        const res = executeComboAttack(branch, aiIdx, rootCard.id, undefined, undefined, swapSlot);
         if (!res.success) continue;
         const afterFirst = flushSimulatedChoices(res.newState);
         dfs(afterFirst, rootCard.id, 1);
@@ -508,6 +736,8 @@ export function runMasterComboStep(
   const chosenCard = me.hand.find((c) => c.id === bestFirstCardId);
   if (!chosenCard) return fallbackSmartComboFn(state, aiIdx);
 
+  const chosenSwapSlot = findIntroSwapSlot(me, chosenCard);
+
   if (isIntroSkillCard(chosenCard) || ['BP01-065', 'BP01-067'].includes(baseCode(chosenCard.code))) {
     // 변주/버리기 특수 파라미터가 필요한 카드는 기존 SMART 헬퍼가 동일 카드를 고르면 그대로 쓰고 아니면 직접 실행
     const narrowedState: GameState = {
@@ -524,12 +754,12 @@ export function runMasterComboStep(
     const smartTry = fallbackSmartComboFn(narrowedState, aiIdx);
     if (smartTry.players[aiIdx].actionArea?.some((ac) => ac.id === chosenCard.id)) {
       // 실제 전체 손패 기준으로 동일 파라미터 재현을 위해 직접 실행
-      const res = executeComboAttack(state, aiIdx, chosenCard.id);
+      const res = executeComboAttack(state, aiIdx, chosenCard.id, undefined, undefined, chosenSwapSlot);
       if (res.success) return res.newState;
     }
   }
 
-  const exec = executeComboAttack(state, aiIdx, chosenCard.id);
+  const exec = executeComboAttack(state, aiIdx, chosenCard.id, undefined, undefined, chosenSwapSlot);
   return exec.success ? exec.newState : fallbackSmartComboFn(state, aiIdx);
 }
 
@@ -558,12 +788,14 @@ export function runMasterActionPhase(
   const me = state.players[aiIdx];
   const opp = state.players[other(aiIdx)];
 
-  // 플랜 B: 서포터에 파수인 Lv.1(BP01-008)이 있으면 리더 교대를 먼저 수행해 패 순환 후 액션 진행
+  // 플랜 B: 서포터 리더 교체 선행 플랜 (파수인 Lv.1 우선 + 좌/우 서포터 중복 제거)
   if (!me.actionFlags.switchedLeader) {
+    const addedSwitchSlots = new Set<'leftSupport' | 'rightSupport'>();
     const skSlot = (['leftSupport', 'rightSupport'] as const).find((k) =>
       slotHasCode(me.slots[k], 'BP01-008')
     );
     if (skSlot) {
+      addedSwitchSlots.add(skSlot);
       candidates.push({
         label: 'SWITCH_SHOREKEEPER_FIRST',
         build: (s) => {
@@ -573,6 +805,49 @@ export function runMasterActionPhase(
         },
       });
     }
+    if (me.slots.leftSupport && !addedSwitchSlots.has('leftSupport')) {
+      candidates.push({
+        label: 'SWITCH_LEFT_THEN_SMART',
+        build: (s) => {
+          const sw = switchLeader(s, aiIdx, 'leftSupport');
+          if (!sw.success) return smartActionFn(s, aiIdx);
+          return smartActionFn(sw.newState, aiIdx);
+        },
+      });
+    }
+    if (me.slots.rightSupport && !addedSwitchSlots.has('rightSupport')) {
+      candidates.push({
+        label: 'SWITCH_RIGHT_THEN_SMART',
+        build: (s) => {
+          const sw = switchLeader(s, aiIdx, 'rightSupport');
+          if (!sw.success) return smartActionFn(s, aiIdx);
+          return smartActionFn(sw.newState, aiIdx);
+        },
+      });
+    }
+  }
+
+  // 플랜 B2: 협주가 2장 이상이고 손패가 4장 이하일 때, 협주 충전을 건너뛰고 SMART 진행해 전투/연격 패 보존
+  if (!me.actionFlags.chargedConcerto && me.concertoZone.length >= 2 && me.hand.length <= 4) {
+    candidates.push({
+      label: 'SMART_WITH_CONSERVE',
+      build: (s) => {
+        const prevCharged = s.players[aiIdx].actionFlags.chargedConcerto;
+        const noChargeState: GameState = {
+          ...s,
+          players: s.players.map((pl, idx) =>
+            idx === aiIdx ? { ...pl, actionFlags: { ...pl.actionFlags, chargedConcerto: true } } : pl
+          ) as [PlayerState, PlayerState],
+        };
+        const res = smartActionFn(noChargeState, aiIdx);
+        return {
+          ...res,
+          players: res.players.map((pl, idx) =>
+            idx === aiIdx ? { ...pl, actionFlags: { ...pl.actionFlags, chargedConcerto: prevCharged } } : pl
+          ) as [PlayerState, PlayerState],
+        };
+      },
+    });
   }
 
   // 플랜 C: 이미 협주가 1장 이상 있고 패가 4장 이하일 때, 협주 충전을 생략해 전투 패 매수를 보존하는 플랜
@@ -594,7 +869,7 @@ export function runMasterActionPhase(
               ['BP01-023', 'BP01-017', 'BP01-020'].includes(uc) ||
               (uc === 'BP01-003' && p.dropZone.some(isNormalAttackCard))
             ) {
-              const discard = p.hand[p.hand.length - 1];
+              const discard = pickWeakestHandCard(p);
               if (discard) {
                 const uRes = upgradeCharacter(cur, aiIdx, k, up.id, [discard.id]);
                 if (uRes.success) cur = uRes.newState;
@@ -614,8 +889,8 @@ export function runMasterActionPhase(
       label: 'FAST_CHARGE_CLASH',
       build: (s) => {
         const p = s.players[aiIdx];
-        const zeroEcho = p.hand.find((c) => isEchoCard(c) && c.cost === 0);
-        const pick = zeroEcho || p.hand[p.hand.length - 1];
+        const pick = pickWeakestHandCard(p);
+        if (!pick) return decideClash(s, true);
         const chRes = chargeConcerto(s, aiIdx, pick.id);
         return decideClash(chRes.success ? chRes.newState : s, true);
       },
@@ -629,7 +904,7 @@ export function runMasterActionPhase(
   // 각 후보 플랜을 가상 시뮬레이션하여 대결 결과 기대값이 가장 높은 플랜의 인덱스 선택
   const bestIdx = withFxMuted(() =>
     withSandboxRng(state.turn * 193 + aiIdx * 53, () => {
-      const oppResponses = inferOpponentClashResponses(state, other(aiIdx)).slice(0, 3);
+      const oppResponses = inferOpponentClashResponses(state, other(aiIdx)).slice(0, 4);
       let bestPlanIdx = 0;
       let bestPlanVal = -Infinity;
 
@@ -707,19 +982,18 @@ export function runMasterActionPhase(
   // 선택된 최적 플랜을 실제 상태에 1회 정식 실행 (FX 및 RNG 정상 반영)
   let chosenResult = candidates[bestIdx].build(state);
 
-  // 만약 모든 대결 시나리오가 매우 불리하고 내 체력이 충분하며 패가 너무 적다면 전략적 패스 안전장치
-  if (
-    chosenResult.phase === 'CLASH_SET' &&
-    me.hp >= 14 &&
-    opp.hp >= 12 &&
-    chosenResult.players[aiIdx].hand.length <= 1 &&
-    !me.hasDominance
-  ) {
-    const passAlt = withFxMuted(() => withSandboxRng(71, () => decideClash(cloneGameState(state), false)));
-    const passScore = evaluateBoardState(passAlt, aiIdx);
-    const clashScore = evaluateBoardState(chosenResult, aiIdx);
-    if (passScore > clashScore + 2.5) {
+  // 전략적 패스 안전장치: 손패가 0장이 되었거나, 고체력·비우세·1장 이하 상태에서 패스가 압도적으로 유리할 때만 패스
+  if (chosenResult.phase === 'CLASH_SET') {
+    const remainingHand = chosenResult.players[aiIdx].hand.length;
+    if (remainingHand === 0) {
       chosenResult = decideClash(state, false);
+    } else if (me.hp >= 15 && opp.hp >= 14 && remainingHand <= 1 && !me.hasDominance) {
+      const passAlt = withFxMuted(() => withSandboxRng(71, () => decideClash(cloneGameState(state), false)));
+      const passScore = evaluateBoardState(passAlt, aiIdx);
+      const clashScore = evaluateBoardState(chosenResult, aiIdx);
+      if (passScore > clashScore + 4.0) {
+        chosenResult = decideClash(state, false);
+      }
     }
   }
 
