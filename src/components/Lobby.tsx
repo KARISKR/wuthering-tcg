@@ -520,7 +520,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       <div
         className="fixed inset-0 z-0 pointer-events-none transition-all duration-200"
         style={{
-          backgroundImage: `url('/images/bg-lobby-main.jpg?v=4')`,
+          backgroundImage: `url('/images/bg-lobby-main.jpg?v=5')`,
           backgroundPosition: 'center center',
           backgroundSize: 'cover',
           backgroundRepeat: 'no-repeat',
