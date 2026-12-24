@@ -133,7 +133,9 @@ export const BgmPlayer: React.FC<BgmPlayerProps> = ({ compact = false }) => {
             {isBattle ? '전투' : '대기실'}
           </span>
           <span className="text-[9px] font-mono text-amber-400 leading-none">
-            {isCustom ? 'CUSTOM' : `0${currentTrackIdx + 1}/0${tracks.length}`}
+            {isCustom
+              ? 'CUSTOM'
+              : `${String(currentTrackIdx + 1).padStart(2, '0')}/${String(tracks.length).padStart(2, '0')}`}
           </span>
           {isLooping ? (
             <span className="text-[8px] font-bold text-emerald-400 bg-emerald-950/80 px-1 rounded border border-emerald-500/30">
@@ -414,9 +416,32 @@ export const BgmPlayer: React.FC<BgmPlayerProps> = ({ compact = false }) => {
             <span>
               {activeTab === 'lobby' ? '☕ 평온한 대기실 OST' : '⚔️ 긴장감 넘치는 전투 OST'}
             </span>
-            <span className="font-mono">
-              {isLooping ? '한곡반복' : isShuffle ? '랜덤재생' : '순차재생'}
-            </span>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => bgmManager.toggleShuffle()}
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 font-bold transition cursor-pointer ${
+                  isShuffle
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
+                }`}
+                title={isShuffle ? '랜덤 재생 켜짐 (클릭하여 순차 전환)' : '순차 재생 중 (클릭하여 랜덤 전환)'}
+              >
+                <Shuffle className="w-2.5 h-2.5" />
+                <span>{isShuffle ? '랜덤' : '순차'}</span>
+              </button>
+              <button
+                onClick={() => bgmManager.toggleLoop()}
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 font-bold transition cursor-pointer ${
+                  isLooping
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                    : 'bg-slate-800/80 text-slate-400 hover:text-slate-200 border border-slate-700'
+                }`}
+                title={isLooping ? '한 곡 반복 켜짐' : '한 곡 반복 꺼짐'}
+              >
+                <Repeat className="w-2.5 h-2.5" />
+                <span>반복</span>
+              </button>
+            </div>
           </div>
 
           {/* 트랙 목록 */}

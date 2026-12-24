@@ -229,7 +229,7 @@ class BgmManager {
       if (savedMute !== null) {
         this.isMuted = savedMute === 'true';
       }
-      const savedShuffle = localStorage.getItem('wuthering_bgm_shuffle');
+      const savedShuffle = localStorage.getItem('wuthering_bgm_shuffle_v2');
       if (savedShuffle !== null) {
         this.isShuffle = savedShuffle === 'true';
       }
@@ -281,11 +281,16 @@ class BgmManager {
     if (this.hasInitialized || typeof window === 'undefined') return;
     this.hasInitialized = true;
 
-    const tracks = this.getCurrentTracks();
-    if (this.isShuffle && tracks.length > 0) {
-      this.currentTrackIdx = Math.floor(Math.random() * tracks.length);
+    if (this.isShuffle) {
+      if (LOBBY_BGM_TRACKS.length > 0) {
+        this.lobbyTrackIdx = Math.floor(Math.random() * LOBBY_BGM_TRACKS.length);
+      }
+      if (BATTLE_BGM_TRACKS.length > 0) {
+        this.battleTrackIdx = Math.floor(Math.random() * BATTLE_BGM_TRACKS.length);
+      }
     } else {
-      this.currentTrackIdx = 0;
+      this.lobbyTrackIdx = 0;
+      this.battleTrackIdx = 0;
     }
 
     const audio = new Audio();
@@ -668,7 +673,7 @@ class BgmManager {
   public toggleShuffle() {
     this.isShuffle = !this.isShuffle;
     try {
-      localStorage.setItem('wuthering_bgm_shuffle', String(this.isShuffle));
+      localStorage.setItem('wuthering_bgm_shuffle_v2', String(this.isShuffle));
     } catch {}
     this.notify();
   }
