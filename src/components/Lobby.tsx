@@ -515,11 +515,11 @@ export const Lobby: React.FC<LobbyProps> = ({
   );
   return (
     <div className="relative min-h-screen w-full bg-[#080b13] text-slate-100 flex flex-col overflow-x-hidden selection:bg-amber-500/30 selection:text-amber-200">
-      {/* 통짜 배경화면: 파수인 피아노 오로라 공식 일러스트 (5K Full-Bleed Wallpaper) */}
+      {/* 통짜 배경화면: 신규 메인 로비 공식 일러스트 (1920w Full-Bleed Wallpaper) */}
       <div
         className="fixed inset-0 z-0 pointer-events-none transition-all duration-200"
         style={{
-          backgroundImage: `url('/images/bg-shorekeeper-piano.webp?v=5k')`,
+          backgroundImage: `url('/images/bg-lobby-main.webp?v=1')`,
           backgroundPosition: 'center center',
           backgroundSize: 'cover',
           backgroundRepeat: 'no-repeat',

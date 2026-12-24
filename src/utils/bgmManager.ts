@@ -13,6 +13,27 @@ export interface BgmTrack {
 
 export const LOBBY_BGM_TRACKS: BgmTrack[] = [
   {
+    id: 'lobby-new-1',
+    title: 'Rinascita Lobby Theme I',
+    subtitle: '신규 로비 테마 01',
+    src: '/audio/bgm/lobby/new-lobby-01.mp3',
+    mode: 'lobby',
+  },
+  {
+    id: 'lobby-new-2',
+    title: 'Rinascita Lobby Theme II',
+    subtitle: '신규 로비 테마 02',
+    src: '/audio/bgm/lobby/new-lobby-02.mp3',
+    mode: 'lobby',
+  },
+  {
+    id: 'lobby-new-3',
+    title: 'Rinascita Lobby Theme III',
+    subtitle: '신규 로비 테마 03',
+    src: '/audio/bgm/lobby/new-lobby-03.mp3',
+    mode: 'lobby',
+  },
+  {
     id: 'lobby-2',
     title: 'The Sound of Midday Bells',
     subtitle: '06. 한낮의 종소리 (평온한 대기실)',
@@ -146,6 +167,20 @@ export const BATTLE_BGM_TRACKS: BgmTrack[] = [
     title: 'Adam Smasher Boss Theme',
     subtitle: '아담 스매셔 보스전 테마',
     src: '/audio/bgm/battle/Adam%20Smasher%20Boss%20Theme.ogg',
+    mode: 'battle',
+  },
+  {
+    id: 'battle-eclipse-ascend',
+    title: 'Eclipse — Ascend to the Heights',
+    subtitle: '이클립스 보스전 테마 (신규)',
+    src: '/audio/bgm/battle/Eclipse%20Ascend%20Boss%20Theme.ogg',
+    mode: 'battle',
+  },
+  {
+    id: 'battle-boss-overdrive',
+    title: 'Resonance Overdrive Boss Theme',
+    subtitle: '보스전 테마 II (신규)',
+    src: '/audio/bgm/battle/Boss%20Theme%20Overdrive.ogg',
     mode: 'battle',
   },
 ];
