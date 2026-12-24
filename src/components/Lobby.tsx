@@ -7,7 +7,6 @@ import { useVisitorStats } from '../utils/visitorStats';
 import { getAdminKey } from '../utils/feedbackManager';
 import { roomDirectoryService } from '../services/roomDirectoryService';
 import type { AiLevel } from '../engine/aiPlayer';
-import { loadCareerStats, getTierForRating, type CareerStats } from '../utils/careerManager';
 
 const DeckSelectModal = lazy(() => import('./DeckSelectModal').then((m) => ({ default: m.DeckSelectModal })));
 const OfficialManualModal = lazy(() => import('./OfficialManualModal').then((m) => ({ default: m.OfficialManualModal })));
@@ -24,8 +23,6 @@ const OfflinePackModal = lazy(() => import('./OfflinePackSection').then((m) => (
 const AttackFxStudioModal = lazy(() => import('./attackMotions/AttackFxStudioModal').then((m) => ({ default: m.AttackFxStudioModal })));
 import type { MultiplayerRole } from '../types/multiplayer';
 import {
-  Bot,
-  User,
   ChevronRight,
   Volume2,
   Sliders,
@@ -34,8 +31,6 @@ import {
   HardDriveDownload,
   X,
   ExternalLink,
-  Flame,
-  Trophy,
 } from 'lucide-react';
 
 import { BattleReplayData } from '../utils/replayManager';
@@ -92,7 +87,7 @@ export const sanitizeNotice = (raw: string) =>
 
 interface LobbyProps {
   onStartGame: (
-    mode: 'AI' | 'SOLO_DUAL' | 'GAUNTLET',
+    mode: 'AI' | 'SOLO_DUAL',
     myDeck?: CustomDeckConfig,
     opponentDeck?: CustomDeckConfig,
     aiLevel?: AiLevel
@@ -204,15 +199,7 @@ export const Lobby: React.FC<LobbyProps> = ({
   }, []);
   const [isReplayOpen, setIsReplayOpen] = useState(false);
   const [isFxStudioOpen, setIsFxStudioOpen] = useState(false);
-  const [showModeModal, setShowModeModal] = useState(false);
-  const [deckSelectMode, setDeckSelectMode] = useState<'AI' | 'SOLO_DUAL' | 'GAUNTLET' | null>(null);
-  const [careerStats, setCareerStats] = useState<CareerStats>(() => loadCareerStats());
-
-  useEffect(() => {
-    const syncCareer = () => setCareerStats(loadCareerStats());
-    window.addEventListener('wuthering-career-updated', syncCareer);
-    return () => window.removeEventListener('wuthering-career-updated', syncCareer);
-  }, []);
+  const [deckSelectMode, setDeckSelectMode] = useState<'AI' | 'SOLO_DUAL' | null>(null);
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [layout, setLayout] = useState<LobbyLayoutConfig>(loadLobbyLayout);
 
@@ -321,7 +308,11 @@ export const Lobby: React.FC<LobbyProps> = ({
   useEffect(() => {
     const syncHashToModals = () => {
       const hash = window.location.hash.toLowerCase().replace('#/', '#');
-      setShowModeModal(hash === '#battle' || hash === '#mode');
+      if (hash === '#battle' || hash === '#mode') {
+        setDeckSelectMode((prev) => prev ?? 'AI');
+      } else {
+        setDeckSelectMode(null);
+      }
       setIsMultiplayerModalOpen(hash === '#multiplayer' || hash.startsWith('#multiplayer?') || hash.includes('room='));
       setIsCatalogOpen(hash === '#card-gallery' || hash === '#catalog' || hash === '#gallery');
       setIsCommunityDeckOpen(hash === '#shared-decks' || hash === '#shared' || hash === '#community-decks');
@@ -448,7 +439,10 @@ export const Lobby: React.FC<LobbyProps> = ({
     const s = CARD_SIZE[variant];
     return (
       <button
-        onClick={() => setHash('#battle')}
+        onClick={() => {
+          setHash('#battle');
+          setDeckSelectMode((prev) => prev ?? 'AI');
+        }}
         className={`group relative overflow-hidden ${s.box} border-2 border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.3)] hover:shadow-[0_0_40px_rgba(245,158,11,0.5)] flex flex-col justify-between text-left cursor-pointer transition active:scale-[0.98]`}
       >
         <span
@@ -552,19 +546,6 @@ export const Lobby: React.FC<LobbyProps> = ({
         </div>
 
         <div className="flex items-center gap-2 min-w-0">
-          {(() => {
-            const tier = getTierForRating(careerStats.rating);
-            return (
-              <div
-                className={`hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-black shrink-0 ${tier.badgeClass}`}
-                title={`통산 ${careerStats.wins}승 ${careerStats.losses}패 · 연승 챌린지 최고 ${careerStats.gauntletBestStreak}연승`}
-              >
-                <Trophy className="w-3.5 h-3.5 shrink-0" />
-                <span>{tier.nameKr}</span>
-                <span className="font-mono opacity-90">{careerStats.rating.toLocaleString()} RP</span>
-              </div>
-            );
-          })()}
           {isDevMode && (
             <>
               <button
@@ -977,131 +958,6 @@ export const Lobby: React.FC<LobbyProps> = ({
         </div>
       </footer>
 
-      {/* 대전 모드 선택 모달 (명조 택티컬 챔퍼 테두리 스타일) */}
-      {showModeModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-4 animate-in fade-in duration-150">
-          <div
-            className="relative bg-[#0b0e19]/95 backdrop-blur-2xl border-2 border-amber-400/80 p-6 sm:p-7 max-w-lg w-full shadow-[0_0_40px_rgba(245,158,11,0.3)] text-slate-100 space-y-5"
-            style={{ clipPath: 'polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px)' }}
-          >
-            {/* 내부 얇은 인셋 골드 라인 */}
-            <div className="absolute inset-1.5 border border-amber-400/25 pointer-events-none" />
-
-            {/* 네 모서리 골드 코너 브라켓 장식 */}
-            <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-amber-300 pointer-events-none" />
-            <div className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-amber-300 pointer-events-none" />
-            <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-amber-300 pointer-events-none" />
-            <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-amber-300 pointer-events-none" />
-
-            {/* 모달 헤더 */}
-            <div className="flex items-center justify-between pb-3 border-b border-amber-400/20 relative z-10">
-              <div className="flex items-center gap-2.5">
-                <div className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                <h3 className="font-black text-lg sm:text-xl text-white tracking-wide">대전 모드 선택</h3>
-                <span className="text-[11px] font-mono text-amber-400/80 px-2 py-0.5 rounded bg-amber-400/10 border border-amber-400/30">
-                  MODE SELECT
-                </span>
-              </div>
-              <button
-                onClick={() => {
-                  clearHash();
-                  setShowModeModal(false);
-                }}
-                className="w-8 h-8 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition border border-slate-700/60 cursor-pointer"
-                title="닫기"
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* 모드 선택 카드 버튼들 */}
-            <div className="space-y-3 relative z-10">
-              <button
-                onClick={() => {
-                  setShowModeModal(false);
-                  setDeckSelectMode('AI');
-                }}
-                className="w-full p-4.5 rounded-2xl bg-[#121626]/90 hover:bg-[#1a2035] border-2 border-amber-400/60 hover:border-amber-400 transition-all duration-200 flex items-center gap-4 text-left group cursor-pointer shadow-[0_0_20px_rgba(245,158,11,0.15)] hover:shadow-[0_0_30px_rgba(245,158,11,0.35)] transform hover:-translate-y-0.5"
-              >
-                <div className="w-13 h-13 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/40 flex items-center justify-center font-bold text-xl group-hover:scale-105 transition shadow">
-                  <Bot className="w-7 h-7" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-black text-white group-hover:text-amber-300 transition text-base flex items-center gap-2">
-                    <span>AI 봇 대전</span>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                      SINGLE
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    입문·숙련부터 실제 미래 시뮬레이션을 수행하는 마스터 수읽기 AI까지 난이도를 골라 대전합니다.
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-amber-400/60 group-hover:text-amber-300 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              <button
-                onClick={() => {
-                  setShowModeModal(false);
-                  setDeckSelectMode('GAUNTLET');
-                }}
-                className="w-full p-4.5 rounded-2xl bg-gradient-to-r from-[#1d1018]/95 via-[#181426]/95 to-[#121626]/95 hover:brightness-110 border-2 border-rose-400/70 hover:border-rose-400 transition-all duration-200 flex items-center gap-4 text-left group cursor-pointer shadow-[0_0_22px_rgba(244,63,94,0.18)] hover:shadow-[0_0_32px_rgba(244,63,94,0.38)] transform hover:-translate-y-0.5"
-              >
-                <div className="w-13 h-13 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-400/40 flex items-center justify-center font-bold text-xl group-hover:scale-105 transition shadow">
-                  <Flame className="w-7 h-7" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-black text-white group-hover:text-rose-200 transition text-base flex items-center gap-2">
-                    <span>연승 챌린지 타워</span>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/40">
-                      GAUNTLET · NEW
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    라운드마다 강해지는 대회 입상 덱 & 마스터 수읽기 보스를 상대로 최고 연승과 티어 RP에 도전합니다.
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-rose-400/70 group-hover:text-rose-300 group-hover:translate-x-1 transition-transform" />
-              </button>
-
-              <button
-                onClick={() => {
-                  setShowModeModal(false);
-                  setDeckSelectMode('SOLO_DUAL');
-                }}
-                className="w-full p-4.5 rounded-2xl bg-[#121626]/90 hover:bg-[#1a2035] border-2 border-indigo-400/60 hover:border-indigo-400 transition-all duration-200 flex items-center gap-4 text-left group cursor-pointer shadow-[0_0_20px_rgba(99,102,241,0.15)] hover:shadow-[0_0_30px_rgba(99,102,241,0.35)] transform hover:-translate-y-0.5"
-              >
-                <div className="w-13 h-13 rounded-xl bg-indigo-500/20 text-indigo-400 border border-indigo-400/40 flex items-center justify-center font-bold text-xl group-hover:scale-105 transition shadow">
-                  <User className="w-7 h-7" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="font-black text-white group-hover:text-indigo-300 transition text-base flex items-center gap-2">
-                    <span>1인 2역 연습 듀얼</span>
-                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/40">
-                      SELF TEST
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-300 mt-1 leading-relaxed">
-                    혼자서 양 플레이어를 모두 조작하여 덱 테스트와 룰을 연습합니다.
-                  </div>
-                </div>
-                <ChevronRight className="w-5 h-5 text-indigo-400/60 group-hover:text-indigo-300 group-hover:translate-x-1 transition-transform" />
-              </button>
-            </div>
-
-            <button
-              onClick={() => {
-                clearHash();
-                setShowModeModal(false);
-              }}
-              className="w-full py-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold cursor-pointer transition relative z-10"
-            >
-              닫기
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* 비동기 지연 로드 모달 컴포넌트 풀 (Suspense) */}
       <Suspense fallback={null}>
         {/* 덱 선택 모달 (AI 봇 대전 / 1인 2역) */}
@@ -1109,6 +965,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           <DeckSelectModal
             isOpen={deckSelectMode !== null}
             mode={deckSelectMode ?? 'AI'}
+            onModeChange={(nextMode) => setDeckSelectMode(nextMode)}
             onClose={() => {
               clearHash();
               setDeckSelectMode(null);

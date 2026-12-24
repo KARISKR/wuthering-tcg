@@ -236,7 +236,9 @@ export const HandView: React.FC<HandViewProps> = ({
                   }`}
                 >
                   <span className="flex items-center justify-between gap-0.5 px-1 bg-black/80">
-                    <span className="text-[11px] font-mono font-black text-amber-300 leading-[15px]">⚡{card.cost}</span>
+                    <span className="text-[11px] font-mono font-black text-amber-300 leading-[15px]">
+                      <span className="text-[9px] text-slate-400 mr-0.5">C</span>{card.cost}
+                    </span>
                     <span className="text-[10px] font-black text-white truncate leading-[15px]">{card.nameKr}</span>
                   </span>
                   <CardArt artUrl={card.artUrl} sizes="80px" alt="" fallbackName={card.nameKr} className="w-full flex-1 min-h-0 object-cover object-top" />
@@ -291,7 +293,7 @@ export const HandView: React.FC<HandViewProps> = ({
           )}
           {isOverflowPhase && (
             <span className="text-red-400 text-[11px] font-bold animate-pulse">
-              ⚠️ 상한 초과: 버릴 카드 {hand.length - 8}장 선택
+              패 상한 초과 · 버릴 카드 {hand.length - 8}장 선택
             </span>
           )}
         </div>
@@ -299,12 +301,12 @@ export const HandView: React.FC<HandViewProps> = ({
         <div className="text-[11px] text-slate-300 font-bold flex items-center gap-2">
           {phase === 'CLASH_SET' && (
             <span className="text-[#f97316] font-black animate-pulse">
-              {isPhone ? '⚔️ 대결에 낼 카드를 고르세요' : '⚔️ 대결에 출전할 카드를 선택/더블클릭하세요'}
+              {isPhone ? '대결 출전 카드 선택' : '대결 출전 카드 선택 (더블클릭 즉시 세트)'}
             </span>
           )}
           {phase === 'ACTION_PHASE' && (
             <span className="text-cyan-300/90 font-semibold">
-              💡 카드를 클릭해 [협주 충전] 가능
+              카드 선택으로 [협주 충전] 가능 (단축키 1-8)
             </span>
           )}
           {isComboStep && (
@@ -553,16 +555,16 @@ export const HandView: React.FC<HandViewProps> = ({
                     </span>
                   )}
                   {isLethalCard && (
-                    <span className="absolute bottom-1 inset-x-1 py-0.5 bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 text-slate-950 text-[10px] font-black text-center rounded shadow-[0_0_12px_rgba(249,115,22,0.9)] animate-pulse">
-                      🔥 킬각 ({liveDmg} DMG)
+                    <span className="absolute bottom-1 inset-x-1 py-0.5 bg-rose-600/95 border border-amber-300/80 text-white text-[10px] font-mono font-black tracking-wider text-center shadow-[0_0_12px_rgba(225,29,72,0.85)]">
+                      KILL · {liveDmg} DMG
                     </span>
                   )}
                   {card.isRevealed && (
                     <span
-                      className="absolute top-1 right-1 px-1.5 py-0.2 bg-amber-950/90 border border-amber-400/60 text-amber-200 text-[10px] font-black rounded shadow"
+                      className="absolute top-1 right-1 px-1.5 py-0.2 bg-amber-950/90 border border-amber-400/60 text-amber-200 text-[9px] font-black tracking-wider rounded shadow"
                       title="효과로 상대에게 공개된 카드입니다"
                     >
-                      👁️ 공개됨
+                      공개
                     </span>
                   )}
                 </div>
@@ -576,20 +578,20 @@ export const HandView: React.FC<HandViewProps> = ({
                   </div>
                   <div className={`flex items-center justify-between text-[10px] font-mono text-slate-300 bg-[#080b13] ${isPhone ? 'px-1 whitespace-nowrap' : 'sm:text-xs px-2'} py-0.5 rounded border border-white/5`}>
                     <span title="실제 지불 비용">
-                      ⚡
+                      <span className="text-[9px] text-slate-500">C</span>
                       <strong className={`font-black ml-0.5 ${liveCostDelta < 0 ? 'text-emerald-300' : liveCostDelta > 0 ? 'text-rose-400' : 'text-amber-300'}`}>
                         {liveCost}
                       </strong>
                     </span>
                     <span title="실효 판정 속도">
-                      ⏱
+                      <span className="text-[9px] text-slate-500">S</span>
                       <strong className={`font-black ml-0.5 ${liveSpeedDelta > 0 ? 'text-amber-200' : 'text-cyan-300'}`}>
                         {liveSpeed ?? '-'}
                         {liveSpeedDelta > 0 ? '▲' : ''}
                       </strong>
                     </span>
                     <span title="버프 반영 예상 피해">
-                      ⚔
+                      <span className="text-[9px] text-slate-500">D</span>
                       <strong className={`font-black ml-0.5 ${liveDmgDelta > 0 ? 'text-emerald-300' : 'text-red-400'}`}>
                         {liveDmg}
                         {liveDmgDelta > 0 ? `+` : ''}
@@ -608,8 +610,8 @@ export const HandView: React.FC<HandViewProps> = ({
                   {isComboStep && card.color === 'RED' && (
                     <div className="absolute inset-x-1 top-1 z-20">
                       {canCombo ? (
-                        <div className="w-full py-0.5 bg-gradient-to-r from-red-600 to-amber-500 text-slate-950 font-black text-[10px] text-center shadow animate-pulse">
-                          ⚡ 연격 가능
+                        <div className="w-full py-0.5 bg-gradient-to-r from-red-600 to-amber-500 text-slate-950 font-black text-[10px] text-center shadow">
+                          연격 가능
                         </div>
                       ) : (
                         <div className="w-full py-0.5 bg-black/85 text-red-300 font-bold text-[10px] text-center truncate px-1">

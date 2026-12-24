@@ -161,6 +161,13 @@ export interface ClashResult {
   comboBlockedReason?: string; // 상대 해금 [BP01-058] 우세 효과, 승천하는 용 제약 등으로 연격 봉쇄 시 사유
   logText: string;
   triggeredEffects?: TriggeredEffectEvent[]; // 대결 중 발동된 효과 및 사건 목록
+  p0HpBefore?: number;
+  p1HpBefore?: number;
+  p0HpAfter?: number;
+  p1HpAfter?: number;
+  p0BaseSpeed?: number | null;
+  p1BaseSpeed?: number | null;
+  comboUnlimited?: boolean;
 }
 
 // 카드 효과 발동 이벤트 상세
@@ -239,6 +246,10 @@ export interface ComboStrikeEffect {
   comboEffectTitle?: string; // 콤보 스킬/효과 요약 타이틀
   comboEffectDesc?: string; // 콤보 스킬/효과 상세 설명
   isLethal?: boolean; // 이번 연격 타격으로 상대의 HP가 0이 되어 피니시로 연결되는 치명타 여부
+  defenderName?: string;
+  defenderHpBefore?: number;
+  defenderHpAfter?: number;
+  defenderMaxHp?: number;
 }
 
 // 효과 드로우 애니메이션 연출 데이터
@@ -324,6 +335,7 @@ export interface GameState {
   phase: GamePhase;
   players: [PlayerState, PlayerState];
   clashResult: ClashResult | null;
+  clashInitialHp?: [number, number] | null; // 대결 오픈 직전 양측 체력 스냅샷 (세로 HP 게이지 증감 표시용)
   lastClashWinnerIndex?: 0 | 1 | -1 | null; // 최근 대결 승자 (우세 판정 보존용)
   battleStepEffects?: TriggeredEffectEvent[]; // 배틀 스텝(604.1.1)에서 발생한 효과 목록 (치샤/금희 배틀 데미지 등)
   lastComboStrike?: ComboStrikeEffect | null;

@@ -1,6 +1,5 @@
 import React from 'react';
-import { WifiOff, AlertTriangle, LogOut, Trophy, RotateCcw } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import { WifiOff, AlertTriangle, LogOut, RotateCcw } from 'lucide-react';
 
 interface MultiplayerDisconnectOverlayProps {
   countdownSec: number;
@@ -18,31 +17,29 @@ export const MultiplayerDisconnectOverlay: React.FC<MultiplayerDisconnectOverlay
 }) => {
   const isExpired = countdownSec <= 0;
 
-  React.useEffect(() => {
-    if (isExpired) {
-      try {
-        confetti({
-          particleCount: 80,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
-      } catch {}
-    }
-  }, [isExpired]);
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-slate-900 border-2 border-amber-500/60 rounded-3xl p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center space-y-4">
+      <div
+        className={`relative w-full max-w-lg p-6 sm:p-7 shadow-2xl flex flex-col items-center text-center space-y-4 ${
+          isExpired
+            ? 'bg-[#0c101b]/95 border border-[#f97316]/70 shadow-[0_0_50px_rgba(249,115,22,0.2)] [clip-path:polygon(10px_0,100%_0,100%_calc(100%-10px),calc(100%-10px)_100%,0_100%,0_10px)]'
+            : 'bg-slate-900 border-2 border-amber-500/60 rounded-3xl'
+        }`}
+      >
         {isExpired ? (
           <>
-            <div className="w-16 h-16 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center border border-amber-500/40 animate-bounce">
-              <Trophy className="w-9 h-9" />
+            <span className="pointer-events-none absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-[#f97316]" />
+            <span className="pointer-events-none absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-[#f97316]" />
+            <span className="pointer-events-none absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-[#22d3ee]" />
+            <span className="pointer-events-none absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-[#22d3ee]" />
+
+            <div className="w-full py-2.5 px-4 bg-[#111520] border border-[#f97316]/50 [clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]">
+              <span className="text-xs font-mono font-black tracking-[0.2em] text-[#f97316] uppercase">
+                FORFEIT VICTORY // 몰수승 판정
+              </span>
             </div>
 
             <div className="space-y-1.5">
-              <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-black">
-                몰수승 판정 (FORFEIT WIN)
-              </span>
               <h3 className="text-xl sm:text-2xl font-black text-white">
                 상대방 접속 종료로 승리했습니다!
               </h3>
@@ -53,7 +50,7 @@ export const MultiplayerDisconnectOverlay: React.FC<MultiplayerDisconnectOverlay
 
             <button
               onClick={onSurrenderOrLeave}
-              className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm shadow-lg shadow-amber-500/30 transition cursor-pointer"
+              className="w-full py-3 bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#fb923c] hover:brightness-110 text-white font-black text-sm shadow-[0_0_20px_rgba(249,115,22,0.35)] transition cursor-pointer [clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]"
             >
               로비로 돌아가기
             </button>

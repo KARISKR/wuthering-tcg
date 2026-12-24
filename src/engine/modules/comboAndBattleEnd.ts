@@ -58,6 +58,7 @@ export function proceedAfterClashReveal(state: GameState): GameState {
     ...state,
     lastComboStrike: null,
     clashResult: null,
+    clashInitialHp: null,
     battleStepEffects: [],
     players: [p0, p1],
   };
@@ -860,6 +861,10 @@ export function executeComboAttack(
     comboEffectTitle,
     comboEffectDesc,
     isLethal,
+    defenderName: opponent.name,
+    defenderHpBefore: prevOppHp,
+    defenderHpAfter: opponent.hp,
+    defenderMaxHp: opponent.maxHp || 20,
   };
 
   newState = addLog(

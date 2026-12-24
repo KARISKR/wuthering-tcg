@@ -57,8 +57,6 @@ interface GameBoardProps {
   initialMode?: 'AI' | 'SOLO_DUAL' | 'MULTIPLAYER';
   aiLevel?: AiLevel;
   opponentCustomName?: string;
-  gauntletRound?: number | null;
-  onNextGauntletRound?: (didWin: boolean) => void;
   multiplayerRole?: MultiplayerRole | null;
   isTutorialMode?: boolean;
   initialSavedSession?: MultiplayerSessionData | null;
@@ -76,8 +74,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   initialMode = 'AI',
   aiLevel = 'SMART',
   opponentCustomName,
-  gauntletRound = null,
-  onNextGauntletRound,
   multiplayerRole: initialMultiplayerRole = null,
   isTutorialMode = false,
   initialSavedSession,
@@ -673,8 +669,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           handleSetInitiative={handleSetInitiative}
           lastRoll0Ref={lastRoll0Ref}
           lastRoll1Ref={lastRoll1Ref}
-          gauntletRound={gauntletRound}
-          onNextGauntletRound={onNextGauntletRound}
         />
 
         {/* [WP8-4] 연출 큐 전담 호스트 */}

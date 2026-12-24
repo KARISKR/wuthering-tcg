@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Swords, Bot, Users, Shuffle, Crown, Check, Layers, ArrowLeft, Sparkles, Bookmark, ShieldAlert, Flame, Trophy } from 'lucide-react';
+import { X, Swords, Bot, Users, Shuffle, Crown, Check, Layers, ArrowLeft, ShieldAlert } from 'lucide-react';
 import type { CustomDeckConfig, DeckPreset } from '../types/tcg';
 import type { AiLevel } from '../engine/aiPlayer';
-import { buildGauntletOpponent, loadCareerStats } from '../utils/careerManager';
 import { getDefaultPresets, presetToCustomDeck, getUserDecks, customDeckToPreset } from '../utils/deckCode';
 
 import { CardArt } from './CardArt'; // [메뉴 최적화 2026-11] 카드 썸네일 축소본
@@ -10,7 +9,8 @@ import { preloadDeckCards } from '../utils/cardImagePreloader';
 import { getSharedDecks, fetchGlobalSharedDecks, sharedDeckToBattlePreset } from '../utils/sharedDecks';
 interface DeckSelectModalProps {
   isOpen: boolean;
-  mode: 'AI' | 'SOLO_DUAL' | 'GAUNTLET';
+  mode: 'AI' | 'SOLO_DUAL';
+  onModeChange?: (mode: 'AI' | 'SOLO_DUAL') => void;
   onClose: () => void;
   onConfirm: (myDeck: CustomDeckConfig, opponentDeck: CustomDeckConfig, aiLevel?: AiLevel) => void;
 }
@@ -28,9 +28,9 @@ interface CategoryItem {
 }
 
 const CATEGORY_TABS: CategoryItem[] = [
-  { id: 'USER', label: '보유 덱', badgeLabel: '★ 보유 덱' },
-  { id: 'OFFICIAL', label: '공식', badgeLabel: '👑 공식' },
-  { id: 'SHARED', label: '공유 덱', badgeLabel: '🌐 공유' },
+  { id: 'USER', label: '보유 덱', badgeLabel: '보유' },
+  { id: 'OFFICIAL', label: '공식', badgeLabel: '공식' },
+  { id: 'SHARED', label: '공유 덱', badgeLabel: '공유' },
   { id: 'ALL', label: '전체', badgeLabel: '전체' },
 ];
 
@@ -209,10 +209,10 @@ const DeckColumn: React.FC<{
                       }`}
                     >
                       {isUser
-                        ? '★ 보유'
+                        ? '보유'
                         : isOff
-                        ? '👑 공식'
-                        : '🌐 공유'}
+                        ? '공식'
+                        : '공유'}
                     </span>
                     <span className="font-black text-sm sm:text-base text-white truncate">{preset.name}</span>
                   </div>
@@ -258,7 +258,7 @@ const DeckColumn: React.FC<{
   );
 };
 
-export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, onClose, onConfirm }) => {
+export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, onModeChange, onClose, onConfirm }) => {
   const [presets, setPresets] = useState<DeckPreset[]>([]);
   const [myId, setMyId] = useState('');
   const [oppId, setOppId] = useState('');
@@ -326,23 +326,14 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
   if (!isOpen) return null;
 
   const isAi = mode === 'AI';
-  const isGauntlet = mode === 'GAUNTLET';
-  const career = loadCareerStats();
 
-  const canStart = presets.length > 0 && !!myId && (isGauntlet || !!oppId);
+  const canStart = presets.length > 0 && !!myId && !!oppId;
 
   const handleStart = () => {
     const myPreset = decksById.get(myId);
     if (!myPreset) return;
     localStorage.setItem(LAST_MY_KEY, myId);
     const myDeck = presetToCustomDeck(myPreset);
-
-    if (isGauntlet) {
-      const round1 = buildGauntletOpponent(1);
-      preloadDeckCards([myDeck, round1.deck]);
-      onConfirm(myDeck, round1.deck, round1.aiLevel);
-      return;
-    }
 
     const oppPreset =
       oppId === RANDOM_ID ? presets[Math.floor(Math.random() * presets.length)] : decksById.get(oppId);
@@ -391,71 +382,120 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
             <div className={`p-2 rounded-xl sm:p-2.5 sm:rounded-2xl ${isAi ? 'bg-amber-500/20 text-amber-400' : 'bg-indigo-500/20 text-indigo-400'} hidden sm:flex`}>
               {isAi ? <Bot className="w-5 h-5 sm:w-6 sm:h-6" /> : <Users className="w-5 h-5 sm:w-6 sm:h-6" />}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h3 className="font-black text-sm sm:text-xl text-white truncate">
-                  덱 선택 · {isGauntlet ? '🔥 연승 챌린지 (GAUNTLET)' : isAi ? 'AI 봇 대전' : '1인 2역 연습'}
+                  덱 선택 · {isAi ? 'AI 봇 대전' : '1인 2역 연습'}
                 </h3>
-                <span className="text-[10px] sm:text-[11px] font-mono text-amber-400/80 px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded bg-amber-400/10 border border-amber-400/30 hidden xs:inline">
-                  {isGauntlet ? 'GAUNTLET TOWER' : 'DECK SELECT'}
+                <span className="text-[10px] sm:text-[11px] font-mono text-amber-400/80 px-1.5 py-0.2 sm:px-2 sm:py-0.5 rounded bg-amber-400/10 border border-amber-400/30 hidden xl:inline">
+                  DECK SELECT
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-400 mt-0.5 hidden sm:block">
-                {isGauntlet
-                  ? '출전할 내 덱 1개를 선택하세요. 라운드마다 입상 보스 덱과 AI 수읽기 난이도가 단계적으로 상승합니다!'
-                  : '상단 탭(보유 덱, 공식, 공유 덱)에서 원하는 덱을 자유롭게 선택하세요.'}
+              <p className="text-xs sm:text-sm text-slate-400 mt-0.5 hidden xl:block">
+                상단 탭(보유 덱, 공식, 공유 덱)에서 원하는 덱을 자유롭게 선택하세요.
               </p>
             </div>
           </div>
 
-          {/* AI 난이도 선택 토글 (AI 대전 전용) */}
-          {isAi && (
-            <div className="hidden lg:flex items-center gap-1.5 bg-[#090d1a] p-1.5 rounded-xl border border-amber-400/30">
-              <span className="text-[11px] font-black text-slate-400 px-2">AI 난이도</span>
-              {(
-                [
-                  { lv: 'BASIC' as const, label: '🌱 입문', desc: '기초 연습' },
-                  { lv: 'SMART' as const, label: '⚔️ 숙련', desc: '정석 콤보' },
-                  { lv: 'MASTER' as const, label: '👑 마스터 수읽기', desc: '실전 미래 탐색' },
-                ]
-              ).map((opt) => (
-                <button
-                  key={opt.lv}
-                  type="button"
-                  onClick={() => setSelectedAiLevel(opt.lv)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer ${
-                    selectedAiLevel === opt.lv
-                      ? opt.lv === 'MASTER'
-                        ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-orange-500 text-slate-950 shadow-[0_0_14px_rgba(245,158,11,0.5)]'
-                        : 'bg-amber-400 text-slate-950 shadow'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                  title={opt.desc}
-                >
-                  {opt.label}
-                </button>
-              ))}
+          <div className="flex items-center gap-2">
+            {/* 모드 전환 토글 (데스크톱) */}
+            <div className="hidden lg:flex items-center gap-1 bg-[#090d1a] p-1 rounded-xl border border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => onModeChange?.('AI')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+                  isAi
+                    ? 'bg-amber-400 text-slate-950 shadow'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Bot className="w-3.5 h-3.5" />
+                <span>AI 봇 대전</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onModeChange?.('SOLO_DUAL')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-black transition cursor-pointer flex items-center gap-1.5 ${
+                  !isAi
+                    ? 'bg-indigo-500 text-white shadow'
+                    : 'text-slate-300 hover:bg-slate-800'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>1인 2역 연습</span>
+              </button>
             </div>
-          )}
-          <button
-            onClick={onClose}
-            className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition border border-slate-700/60"
-            title="닫기"
-          >
-            <X className="w-4 h-4 sm:w-5 sm:h-5" />
-          </button>
+
+            {/* AI 난이도 선택 토글 (AI 대전 전용) */}
+            {isAi && (
+              <div className="hidden lg:flex items-center gap-1 bg-[#090d1a] p-1 rounded-xl border border-amber-400/30">
+                <span className="text-[11px] font-black text-slate-400 px-2">AI 난이도</span>
+                {(
+                  [
+                    { lv: 'BASIC' as const, label: '입문', desc: '기초 연습' },
+                    { lv: 'SMART' as const, label: '숙련', desc: '정석 콤보' },
+                    { lv: 'MASTER' as const, label: '마스터 (수읽기)', desc: '실전 미래 탐색' },
+                  ]
+                ).map((opt) => (
+                  <button
+                    key={opt.lv}
+                    type="button"
+                    onClick={() => setSelectedAiLevel(opt.lv)}
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition cursor-pointer ${
+                      selectedAiLevel === opt.lv
+                        ? opt.lv === 'MASTER'
+                          ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-orange-500 text-slate-950 shadow-[0_0_14px_rgba(245,158,11,0.5)]'
+                          : 'bg-amber-400 text-slate-950 shadow'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                    title={opt.desc}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button
+              onClick={onClose}
+              className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition border border-slate-700/60"
+              title="닫기"
+            >
+              <X className="w-4 h-4 sm:w-5 sm:h-5" />
+            </button>
+          </div>
         </header>
 
-        {/* 모바일/태블릿용 AI 난이도 선택 바 (< lg) */}
-        {isAi && (
-          <div className="flex lg:hidden items-center justify-between gap-1.5 px-3 py-2 bg-[#0b1020] border-b border-slate-800 shrink-0 relative z-20">
-            <span className="text-[11px] font-black text-amber-300 shrink-0">AI 난이도</span>
+        {/* 모바일/태블릿용 모드 전환 + AI 난이도 선택 바 (< lg) */}
+        <div className="flex lg:hidden flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#0b1020] border-b border-slate-800 shrink-0 relative z-20">
+          <div className="flex items-center gap-1 bg-[#090d1a] p-0.5 rounded-lg border border-slate-700/80">
+            <button
+              type="button"
+              onClick={() => onModeChange?.('AI')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-black transition cursor-pointer ${
+                isAi ? 'bg-amber-400 text-slate-950' : 'text-slate-300'
+              }`}
+            >
+              AI 봇 대전
+            </button>
+            <button
+              type="button"
+              onClick={() => onModeChange?.('SOLO_DUAL')}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-black transition cursor-pointer ${
+                !isAi ? 'bg-indigo-500 text-white' : 'text-slate-300'
+              }`}
+            >
+              1인 2역 연습
+            </button>
+          </div>
+
+          {isAi && (
             <div className="flex items-center gap-1">
+              <span className="text-[11px] font-black text-amber-300 shrink-0 mr-0.5">AI</span>
               {(
                 [
-                  { lv: 'BASIC' as const, label: '🌱 입문' },
-                  { lv: 'SMART' as const, label: '⚔️ 숙련' },
-                  { lv: 'MASTER' as const, label: '👑 마스터' },
+                  { lv: 'BASIC' as const, label: '입문' },
+                  { lv: 'SMART' as const, label: '숙련' },
+                  { lv: 'MASTER' as const, label: '마스터' },
                 ]
               ).map((opt) => (
                 <button
@@ -472,8 +512,8 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
                 </button>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* 모바일 전용 1P / 2P(AI) 상단 매치업 선택 슬롯 바 (< md 전용) */}
         <div className="flex md:hidden px-2.5 pt-2 pb-1.5 gap-2 bg-[#0c101d] border-b border-slate-800/80 shrink-0 relative z-20">
@@ -547,7 +587,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
                     {isSelected && <span className="text-[9px] bg-indigo-500 text-white font-black px-1 rounded">선택 중</span>}
                   </div>
                   <div className="text-xs font-black text-white truncate mt-0.5">
-                    {oppId === RANDOM_ID ? '🎲 랜덤 덱' : oppPreset?.name || '덱 선택 필요'}
+                    {oppId === RANDOM_ID ? '랜덤 덱' : oppPreset?.name || '덱 선택 필요'}
                   </div>
                 </div>
               </button>
@@ -559,7 +599,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
         <div className="flex-1 min-h-0 p-2 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-5 overflow-hidden relative z-20">
           <div className={`${mobileActiveSide === 'MY' ? 'flex flex-col min-h-0 h-full' : 'hidden'} md:flex md:flex-col md:min-h-0 md:h-full`}>
             <DeckColumn
-              title={isAi ? '🎴 내 덱 (플레이어)' : '🎴 1P 덱'}
+              title={isAi ? '내 덱 (플레이어)' : '1P 덱'}
               subtitle="선공 플레이어가 사용할 덱을 고르세요"
               accent="amber"
               presets={presets}
@@ -576,57 +616,16 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
           </div>
 
           <div className={`${mobileActiveSide === 'OPP' ? 'flex flex-col min-h-0 h-full' : 'hidden'} md:flex md:flex-col md:min-h-0 md:h-full`}>
-            {isGauntlet ? (
-              <div className="flex flex-col justify-between h-full bg-[#0e1322]/90 border border-rose-500/40 rounded-2xl p-5 sm:p-6 shadow-2xl">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-400/50 flex items-center justify-center text-rose-300">
-                        <Flame className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h4 className="font-black text-base sm:text-lg text-rose-200">연승 챌린지 타워</h4>
-                        <p className="text-xs text-slate-400">최고 연승 기록: {career.gauntletBestStreak}연승</p>
-                      </div>
-                    </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-300 font-mono text-xs font-black">
-                      RP 보너스 모드
-                    </span>
-                  </div>
-
-                  <div className="space-y-2.5 text-xs sm:text-sm">
-                    <div className="p-3 rounded-xl bg-slate-900/80 border border-emerald-500/30 flex items-center justify-between">
-                      <span className="font-bold text-emerald-300">1라운드 · 정찰대</span>
-                      <span className="text-slate-300 font-mono">🌱 입문 AI · 입상 프리셋</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-slate-900/80 border border-amber-500/30 flex items-center justify-between">
-                      <span className="font-bold text-amber-300">2 ~ 3라운드 · 대회 입상자</span>
-                      <span className="text-slate-300 font-mono">⚔️ 숙련 AI · 토너먼트 덱</span>
-                    </div>
-                    <div className="p-3 rounded-xl bg-gradient-to-r from-rose-950/70 to-amber-950/50 border border-rose-400/60 flex items-center justify-between">
-                      <span className="font-black text-rose-200">4라운드+ · 솔라리스 마스터</span>
-                      <span className="text-amber-200 font-mono font-black">👑 수읽기 AI · 한계 돌파</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-4 p-3.5 rounded-xl bg-black/40 border border-white/10 text-xs text-slate-300 leading-relaxed flex items-start gap-2">
-                  <Trophy className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>연승이 이어질수록 매 라운드 추가 티어 RP 보너스(+5 ~ +30 RP)를 획득하며, 패배 시 챌린지가 종료됩니다.</span>
-                </div>
-              </div>
-            ) : (
-              <DeckColumn
-                title={isAi ? '🤖 상대 덱 (AI 봇)' : '🎴 2P 덱'}
-                subtitle={isAi ? 'AI 봇이 사용할 덱을 고르세요' : '후공 플레이어가 사용할 덱을 고르세요'}
-                accent="indigo"
-                presets={presets}
-                selectedId={oppId}
-                onSelect={setOppId}
-                defaultCategory="OFFICIAL"
-                allowRandom
-              />
-            )}
+            <DeckColumn
+              title={isAi ? '상대 덱 (AI)' : '2P 덱'}
+              subtitle={isAi ? 'AI 봇이 사용할 덱을 고르세요' : '후공 플레이어가 사용할 덱을 고르세요'}
+              accent="indigo"
+              presets={presets}
+              selectedId={oppId}
+              onSelect={setOppId}
+              defaultCategory="OFFICIAL"
+              allowRandom
+            />
           </div>
         </div>
 

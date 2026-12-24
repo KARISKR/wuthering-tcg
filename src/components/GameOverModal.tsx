@@ -1,17 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { PlayerState, getElementKr } from '../types/tcg';
 import {
-  Trophy,
-  Skull,
   RotateCcw,
   Home,
-  Crown,
   Flame,
-  Sparkles,
-  Swords,
-  Heart,
-  Shield,
-  Star,
   History,
   Volume2,
   Film,
@@ -21,11 +13,9 @@ import {
   Trash2,
   Play,
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { soundEffects } from '../utils/soundEffects';
 import { getCharacterVictoryQuote, getCharacterDefeatQuote } from '../data/characterQuotes';
 import { BattleReplayData, saveReplayObject, deleteBattleReplay, exportReplayToJson } from '../utils/replayManager';
-import { recordCareerMatchResult, type MatchRecordOutcome } from '../utils/careerManager';
 
 interface GameOverModalProps {
   winner: 0 | 1;
@@ -39,8 +29,6 @@ interface GameOverModalProps {
   onReplayFinisher?: () => void;
   isMultiplayer?: boolean;
   myPlayerIndex?: 0 | 1;
-  gauntletRound?: number | null;
-  onNextGauntletRound?: (didWin: boolean) => void;
 }
 
 export const GameOverModal: React.FC<GameOverModalProps> = ({
@@ -55,8 +43,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   onReplayFinisher,
   isMultiplayer = false,
   myPlayerIndex = 0,
-  gauntletRound = null,
-  onNextGauntletRound,
 }) => {
   const isPlayerWinner = isMultiplayer ? winner === myPlayerIndex : winner === 0;
   const winnerPlayer = players[winner];
@@ -66,22 +52,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   // 승리/패배 주체 리더 카드 (내 리더 카드 기준)
   const activeLeaderCard = myPlayer.slots.leader;
   const [animationStep, setAnimationStep] = useState(0);
-  const [careerOutcome, setCareerOutcome] = useState<MatchRecordOutcome | null>(null);
-  const careerRecordedRef = React.useRef(false);
-
-  useEffect(() => {
-    if (careerRecordedRef.current) return;
-    // 1인 2역 연습 모드는 전적 집계 제외
-    if (!isMultiplayer && !oppPlayer.isAi) return;
-    careerRecordedRef.current = true;
-    const outcome = recordCareerMatchResult({
-      didWin: isPlayerWinner,
-      mode: isMultiplayer ? 'MULTIPLAYER' : gauntletRound ? 'GAUNTLET' : 'AI',
-      aiLevel: oppPlayer.aiLevel ?? 'SMART',
-      gauntletStreakAfter: gauntletRound && isPlayerWinner ? gauntletRound : 0,
-    });
-    setCareerOutcome(outcome);
-  }, [isMultiplayer, oppPlayer.isAi, oppPlayer.aiLevel, isPlayerWinner, gauntletRound]);
 
   // 리플레이 저장 상태: 'IDLE' (저장 여부 질문 중) | 'SAVED' (저장 완료) | 'DISCARDED' (저장 안 함)
   const [replaySaveStatus, setReplaySaveStatus] = useState<'IDLE' | 'SAVED' | 'DISCARDED'>('IDLE');
@@ -136,58 +106,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
     const timer2 = setTimeout(() => setAnimationStep(2), 600); // 캐릭터 카드 등장
     const timer3 = setTimeout(() => setAnimationStep(3), 1100); // 스탯 및 버튼 등장
 
-    // 다단계 축포 연출 (Continuous Confetti Fanfare)
-    if (isPlayerWinner) {
-      // 1차 폭죽 (중앙)
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#f59e0b', '#fbbf24', '#fcd34d', '#ffffff', '#06b6d4'],
-      });
-
-      // 2차 폭죽 (좌측)
-      const c1 = setTimeout(() => {
-        confetti({
-          particleCount: 60,
-          angle: 60,
-          spread: 55,
-          origin: { x: 0.1, y: 0.65 },
-          colors: ['#f59e0b', '#e11d48', '#10b981'],
-        });
-      }, 400);
-
-      // 3차 폭죽 (우측)
-      const c2 = setTimeout(() => {
-        confetti({
-          particleCount: 60,
-          angle: 120,
-          spread: 55,
-          origin: { x: 0.9, y: 0.65 },
-          colors: ['#38bdf8', '#fbbf24', '#a855f7'],
-        });
-      }, 800);
-
-      // 4차 대규모 스타버스트
-      const c3 = setTimeout(() => {
-        confetti({
-          particleCount: 120,
-          spread: 100,
-          origin: { y: 0.5 },
-          colors: ['#f59e0b', '#ffd700', '#ffffff'],
-        });
-      }, 1300);
-
-      return () => {
-        clearTimeout(timer1);
-        clearTimeout(timer2);
-        clearTimeout(timer3);
-        clearTimeout(c1);
-        clearTimeout(c2);
-        clearTimeout(c3);
-      };
-    }
-
     return () => {
       clearTimeout(timer1);
       clearTimeout(timer2);
@@ -237,9 +155,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               ? 'bg-[#111520] text-[#f97316] border-[#f97316]/50 shadow-[0_0_15px_rgba(249,115,22,0.2)] [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]'
               : 'bg-rose-950/40 text-rose-300 border-rose-500/50 shadow-rose-500/20 [clip-path:polygon(4px_0,100%_0,100%_calc(100%-4px),calc(100%-4px)_100%,0_100%,0_4px)]'
           }`}>
-            <Star className="w-3 h-3 fill-current" />
-            <span>{isPlayerWinner ? 'KURO TACTICAL VICTORY' : 'TACTICAL DEFEAT'}</span>
-            <Star className="w-3 h-3 fill-current" />
+            <span>{isPlayerWinner ? 'TACTICAL VICTORY' : 'TACTICAL DEFEAT'}</span>
           </div>
 
           {/* 거대 3D 텍스트 슬램 */}
@@ -369,52 +285,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <span className="text-base sm:text-lg font-bold font-mono text-cyan-300">{winnerPlayer.concertoZone.length}</span>
           </div>
         </div>
-
-        {/* 3.2 티어 레이팅 변동 & 연승 챌린지 배너 */}
-        {careerOutcome && (
-          <div
-            className={`w-full max-w-lg mb-4 rounded-2xl border p-3.5 flex items-center justify-between gap-3 transition-all duration-500 ${
-              careerOutcome.promoted
-                ? 'bg-gradient-to-r from-amber-950/80 via-yellow-900/40 to-amber-950/80 border-amber-400 shadow-[0_0_24px_rgba(245,158,11,0.35)]'
-                : 'bg-slate-950/85 border-white/15'
-            } ${animationStep >= 3 ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className={`px-2.5 py-1 rounded-lg border text-xs font-black shrink-0 ${careerOutcome.nextTier.badgeClass}`}>
-                🏆 {careerOutcome.nextTier.nameKr}
-              </span>
-              <div className="text-left min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono font-black text-sm text-white">
-                    {careerOutcome.nextStats.rating.toLocaleString()} RP
-                  </span>
-                  <span
-                    className={`font-mono text-xs font-black ${
-                      careerOutcome.ratingDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
-                    ({careerOutcome.ratingDelta >= 0 ? `+${careerOutcome.ratingDelta}` : careerOutcome.ratingDelta} RP)
-                  </span>
-                  {careerOutcome.promoted && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[10px] font-black animate-bounce">
-                      TIER UP!
-                    </span>
-                  )}
-                </div>
-                <span className="block text-[11px] text-slate-400 truncate">
-                  통산 {careerOutcome.nextStats.wins}승 {careerOutcome.nextStats.losses}패
-                  {gauntletRound
-                    ? isPlayerWinner
-                      ? ` · 🔥 연승 챌린지 ${gauntletRound}연승 달성!`
-                      : ` · 연승 챌린지 종료 (최고 ${careerOutcome.nextStats.gauntletBestStreak}연승)`
-                    : careerOutcome.nextStats.currentStreak >= 2
-                    ? ` · 현재 ${careerOutcome.nextStats.currentStreak}연승 중!`
-                    : ''}
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
 
         {/* 3.5 대전 리플레이 저장 안내 및 선택 섹션 */}
         <div
@@ -567,25 +437,13 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           )}
 
           {!isMultiplayer && (
-            gauntletRound && onNextGauntletRound ? (
-              <button
-                onClick={() => onNextGauntletRound(isPlayerWinner)}
-                className="w-full py-3 px-2 sm:px-4 bg-gradient-to-r from-rose-600 via-[#f97316] to-amber-400 hover:brightness-110 text-slate-950 font-black text-xs sm:text-sm tracking-tight shadow-[0_0_22px_rgba(249,115,22,0.5)] transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer animate-pulse [clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]"
-              >
-                <Flame className="w-4 h-4 fill-slate-950 shrink-0" />
-                <span>
-                  {isPlayerWinner ? `다음 ${gauntletRound + 1}R 보스 도전` : '1라운드부터 재도전'}
-                </span>
-              </button>
-            ) : (
-              <button
-                onClick={onRestart}
-                className="w-full py-3 px-2 sm:px-4 bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#fb923c] hover:brightness-110 text-white font-bold text-xs sm:text-sm tracking-tight shadow-[0_0_20px_rgba(249,115,22,0.4)] transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer animate-pulse [clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]"
-              >
-                <RotateCcw className="w-4 h-4 text-white shrink-0" />
-                <span>새로운 배틀</span>
-              </button>
-            )
+            <button
+              onClick={onRestart}
+              className="w-full py-3 px-2 sm:px-4 bg-gradient-to-r from-[#ea580c] via-[#f97316] to-[#fb923c] hover:brightness-110 text-white font-bold text-xs sm:text-sm tracking-tight shadow-[0_0_20px_rgba(249,115,22,0.4)] transition flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer [clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]"
+            >
+              <RotateCcw className="w-4 h-4 text-white shrink-0" />
+              <span>새로운 배틀</span>
+            </button>
           )}
         </div>
       </div>

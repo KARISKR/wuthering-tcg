@@ -186,6 +186,7 @@ export function encodeDeckCode(deck: CustomDeckConfig): string {
 }
 
 import { COMMUNITY_DECK_PRESETS } from '../data/communityDecks';
+import { TOURNAMENT_WINNING_DECK_PRESETS } from '../data/tournamentDecks';
 import { SLDARK_DECK_PRESETS } from '../data/sldarkDecks';
 import { AI_RECOMMENDED_DECKS } from '../data/aiRecommendedDecks';
 export { COMMUNITY_DECK_PRESETS, AI_RECOMMENDED_DECKS };
@@ -470,6 +471,7 @@ export function getDefaultPresets(): DeckPreset[] {
       rightSupportCode: 'BP01-030',
       actionCards: Array.from(sd02Counts.entries()).map(([code, count]) => ({ code, count })),
     },
+    ...TOURNAMENT_WINNING_DECK_PRESETS,
     ...COMMUNITY_DECK_PRESETS,
   ];
 }

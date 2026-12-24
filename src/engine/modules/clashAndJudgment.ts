@@ -863,9 +863,11 @@ export function resolveClash(state: GameState): GameState {
 
   const p0 = clonePlayer(state.players[0]);
   const p1 = clonePlayer(state.players[1]);
+  const clashInitialHp: [number, number] = state.clashInitialHp ?? [p0.hp, p1.hp];
   let newState: GameState = {
     ...state,
     phase: 'CLASH_REVEAL' as GamePhase,
+    clashInitialHp,
     players: [p0, p1],
   };
 
@@ -1186,6 +1188,8 @@ export function finishClashJudgment(state: GameState): GameState {
 
   const c0 = p0.clashCard;
   const c1 = p1.clashCard;
+  const origSpeed0 = c0?.speed ?? null;
+  const origSpeed1 = c1?.speed ?? null;
 
   let winnerIndex: 0 | 1 | -1 = -1;
   let reason: ClashResult['reason'] = 'DRAW';
@@ -1203,19 +1207,19 @@ export function finishClashJudgment(state: GameState): GameState {
   if (!c0 && !c1) {
     reason = 'DRAW';
     winnerIndex = -1;
-    logText = '양측 모두 액션 카드를 내지 않아 무승부 처리되었습니다.';
+    logText = '무승부 · 양측 패스';
   }
   // 2. 한쪽만 카드를 낸 경우
   else if (c0 && !c1) {
     winnerIndex = 0;
     reason = 'SOLO_CARD';
     winnerColor = c0.color;
-    logText = `${p0.name}만 카드를 내어 자동 판정 승리했습니다!`;
+    logText = '판정 승리 · 상대 패스';
   } else if (!c0 && c1) {
     winnerIndex = 1;
     reason = 'SOLO_CARD';
     winnerColor = c1.color;
-    logText = `${p1.name}만 카드를 내어 자동 판정 승리했습니다!`;
+    logText = '판정 승리 · 상대 패스';
   }
   // 3. 양측 모두 카드를 낸 경우 -> 삼각 상성 및 속도 판정
   else if (c0 && c1) {
@@ -1234,20 +1238,20 @@ export function finishClashJudgment(state: GameState): GameState {
       winnerIndex = 0;
       reason = 'COLOR_ADVANTAGE';
       winnerColor = color0;
-      logText = `${p0.name}의 [${color0}]이(가) ${p1.name}의 [${color1}]에 상성 우위로 승리했습니다!`;
+      logText = `상성 승리 · ${color0} > ${color1}`;
     } else if (beats[color1] === color0) {
       // P1 상성 승리
       winnerIndex = 1;
       reason = 'COLOR_ADVANTAGE';
       winnerColor = color1;
-      logText = `${p1.name}의 [${color1}]이(가) ${p0.name}의 [${color0}]에 상성 우위로 승리했습니다!`;
+      logText = `상성 승리 · ${color1} > ${color0}`;
     } else {
       // 같은 색상!
       if (color0 === 'BLUE') {
         // BLUE vs BLUE는 둘 다 방어이므로 무승부!
         winnerIndex = -1;
         reason = 'DRAW';
-        logText = `양측 모두 [BLUE] 방어 카드를 내어 무승부(대미지 없음)가 되었습니다.`;
+        logText = '무승부 · BLUE vs BLUE';
       } else {
         // RED vs RED 또는 GREEN vs GREEN: 속도(Speed) 비교
         let speed0 = c0.speed ?? 0;
@@ -1313,18 +1317,18 @@ export function finishClashJudgment(state: GameState): GameState {
           winnerIndex = 0;
           reason = 'SPEED_ADVANTAGE';
           winnerColor = color0;
-          logText = `동색 [${color0}] 대결! ${p0.name}(속도 ${speed0})이(가) ${p1.name}(속도 ${speed1})보다 빨라 승리했습니다!`;
+          logText = `판정 승리 [속도] ${speed0} vs ${speed1}`;
         } else if (speed1 > speed0) {
           winnerIndex = 1;
           reason = 'SPEED_ADVANTAGE';
           winnerColor = color1;
-          logText = `동색 [${color1}] 대결! ${p1.name}(속도 ${speed1})이(가) ${p0.name}(속도 ${speed0})보다 빨라 승리했습니다!`;
+          logText = `판정 승리 [속도] ${speed1} vs ${speed0}`;
         } else {
           // 속도까지 같으면 턴 플레이어 승리!
           winnerIndex = activeIdx;
           reason = 'TURN_PLAYER_TIE';
           winnerColor = activeIdx === 0 ? color0 : color1;
-          logText = `속도 동률(${speed0})! 턴을 진행 중인 선공 ${newState.players[activeIdx].name}이(가) 우선권으로 승리했습니다!`;
+          logText = `판정 승리 [속도] ${speed0} = ${speed1} (선공 우선)`;
         }
       }
     }
@@ -2574,6 +2578,13 @@ export function finishClashJudgment(state: GameState): GameState {
     comboBlockedReason,
     logText,
     triggeredEffects,
+    p0HpBefore: state.clashInitialHp?.[0] ?? p0.hp,
+    p1HpBefore: state.clashInitialHp?.[1] ?? p1.hp,
+    p0HpAfter: p0.hp,
+    p1HpAfter: p1.hp,
+    p0BaseSpeed: origSpeed0,
+    p1BaseSpeed: origSpeed1,
+    comboUnlimited: winnerIndex !== -1 ? Boolean((winnerIndex === 0 ? p0 : p1).comboUnlimited) : false,
   };
 
   newState.clashResult = clashResult;
@@ -2592,9 +2603,15 @@ export function finishClashJudgment(state: GameState): GameState {
 
   const winCard = winnerIndex === 0 ? c0 : c1;
   if (winnerIndex !== -1 && winCard) {
+    const isUnlimitedCombo = Boolean((winnerIndex === 0 ? p0 : p1).comboUnlimited);
+    const comboLogSuffix = isUnlimitedCombo
+      ? ' (연격 무제한)'
+      : comboGranted > 0
+      ? ` (추격 +${comboGranted}회)`
+      : '';
     newState = addLog(
       newState,
-      `【대결 판정 승리】 ${logText}\n💥 [${winCard.nameKr}] 공격 적중! 상대에게 ${damageDealt} 피해를 입혔습니다!${comboGranted > 0 ? ` (연격 +${comboGranted}회 획득)` : ''}`,
+      `【대결 판정 승리】 ${logText}\n💥 [${winCard.nameKr}] 공격 적중! 상대에게 ${damageDealt} 피해를 입혔습니다!${comboLogSuffix}`,
       'DAMAGE',
       winnerIndex,
       {

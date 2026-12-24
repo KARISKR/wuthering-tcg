@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { ComboStrikeEffect } from '../types/tcg';
-import { Flame, Swords, Zap, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
+import { VerticalHpGauge } from './battle/VerticalHpGauge';
+import { Flame, Swords, Sparkles, ArrowRight, RefreshCw } from 'lucide-react';
 
 import { soundEffects, getWeaponByCharacter, getCharacterKey } from '../utils/soundEffects';
 import { AttackFx, loadSheet, tierForCombo } from './attackMotions/SpriteEffect';
@@ -102,9 +103,9 @@ export const ComboStrikeOverlay: React.FC<ComboStrikeOverlayProps> = ({ strike, 
       >
         {/* 상단: 연격 스텝 진행 인디케이터 (STEP 1: 콤보 효과/리더 교체 -> STEP 2: 데미지 스텝) */}
         <div className="mb-4 flex flex-col items-center gap-2">
-          <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-gradient-to-r from-red-600/30 via-amber-500/30 to-red-600/30 border-2 border-red-500/80 text-amber-300 font-black text-sm uppercase tracking-widest shadow-2xl shadow-red-500/40">
-            <Flame className="w-5 h-5 text-red-500 fill-red-500 animate-bounce" />
-            <span>🔥 {comboNum} COMBO STRIKE! ({strike.attackerName}) 🔥</span>
+          <div className="inline-flex items-center gap-2 px-5 py-1.5 rounded-sm bg-gradient-to-r from-red-950/80 via-amber-950/70 to-red-950/80 border border-red-500/80 text-amber-300 font-mono font-black text-sm uppercase tracking-widest shadow-2xl shadow-red-500/30 [clip-path:polygon(6px_0,100%_0,calc(100%-6px)_100%,0_100%)]">
+            <Flame className="w-4 h-4 text-red-400" />
+            <span>COMBO {comboNum} // {strike.attackerName}</span>
             <Swords className="w-4 h-4 text-amber-400" />
           </div>
 
@@ -141,8 +142,8 @@ export const ComboStrikeOverlay: React.FC<ComboStrikeOverlayProps> = ({ strike, 
           <div className="w-full flex flex-col items-center animate-in zoom-in-95 duration-200 my-2">
             {/* 교체 선언 메인 배너 */}
             <div className="mb-4 px-6 py-2 rounded-2xl bg-gradient-to-r from-cyan-950/95 via-sky-900/95 to-cyan-950/95 border-2 border-cyan-400 shadow-[0_0_35px_rgba(34,211,238,0.5)] text-center">
-              <div className="text-xs font-black text-cyan-300 tracking-widest uppercase mb-0.5">
-                ⚡ INTRO SKILL LEADER SWAP ⚡
+              <div className="text-xs font-mono font-black text-cyan-300 tracking-widest uppercase mb-0.5">
+                INTRO SKILL // LEADER SWAP
               </div>
               <div className="text-xl md:text-2xl font-black text-white drop-shadow">
                 콤보로 리더를{' '}
@@ -254,61 +255,67 @@ export const ComboStrikeOverlay: React.FC<ComboStrikeOverlayProps> = ({ strike, 
               </div>
             )}
 
-            {/* 중앙: 십자 참격 검기 & 타격 임팩트 파티클 */}
-            <div className="relative w-80 h-72 sm:w-96 sm:h-80 md:w-[460px] md:h-96 flex items-center justify-center my-2">
-              {/* 참격 광선 1 (대각선 -35deg) */}
-              <div className="absolute w-[560px] md:w-[680px] h-3.5 md:h-4 rounded-full bg-gradient-to-r from-transparent via-red-500 via-amber-200 to-transparent shadow-[0_0_40px_rgba(239,68,68,1)] transform -rotate-[35deg] animate-combo-slash" />
+            {/* 중앙: 십자 참격 검기 & 타격 임팩트 파티클 + 피격자 HP 게이지 */}
+            <div className="flex items-center justify-center gap-4 sm:gap-6 my-2">
+              <div className="relative w-72 h-72 sm:w-88 sm:h-80 md:w-[420px] md:h-96 flex items-center justify-center">
+                {/* 참격 광선 1 (대각선 -35deg) */}
+                <div className="absolute w-[520px] md:w-[640px] h-3.5 md:h-4 rounded-full bg-gradient-to-r from-transparent via-red-500 via-amber-200 to-transparent shadow-[0_0_40px_rgba(239,68,68,1)] transform -rotate-[35deg] animate-combo-slash" />
 
-              {/* 참격 광선 2 (대각선 +35deg 십자 참격) */}
-              <div className="absolute w-[560px] md:w-[680px] h-3.5 md:h-4 rounded-full bg-gradient-to-r from-transparent via-rose-500 via-yellow-100 to-transparent shadow-[0_0_40px_rgba(244,63,94,1)] transform rotate-[35deg] animate-combo-slash" />
+                {/* 참격 광선 2 (대각선 +35deg 십자 참격) */}
+                <div className="absolute w-[520px] md:w-[640px] h-3.5 md:h-4 rounded-full bg-gradient-to-r from-transparent via-rose-500 via-yellow-100 to-transparent shadow-[0_0_40px_rgba(244,63,94,1)] transform rotate-[35deg] animate-combo-slash" />
 
-              {/* [WP5] 공격자 캐릭터 공격 스프라이트 (로드 실패 시 기존 십자 참격만 표시) */}
-              <AttackFx
-                scene="combo"
-                characterKey={fxKey}
-                tier={fxTier}
-                attackerOnRight={false}
-                failed={fxFailed}
-                onFail={() => setFxFailed(true)}
-                fallback={null}
-              />
-
-              {/* 중심 충돌 스파크 파티클 버스트 */}
-              <div className="absolute w-44 h-44 md:w-56 md:h-56 rounded-full bg-radial from-white via-amber-400 to-transparent opacity-80 animate-hit-spark" />
-
-              {/* 공격 카드 미니 프레임 -> 대형 프레임으로 확대 */}
-              <div className="relative z-10 w-44 h-64 sm:w-48 sm:h-72 md:w-56 md:h-80 rounded-2xl overflow-hidden border-2 border-amber-400 shadow-[0_0_35px_rgba(245,158,11,0.8)]">
-                <img
-                  src={strike.card.artUrl}
-                  alt={strike.card.nameKr}
-                  className="w-full h-full object-cover"
+                {/* [WP5] 공격자 캐릭터 공격 스프라이트 (로드 실패 시 기존 십자 참격만 표시) */}
+                <AttackFx
+                  scene="combo"
+                  characterKey={fxKey}
+                  tier={fxTier}
+                  attackerOnRight={false}
+                  failed={fxFailed}
+                  onFail={() => setFxFailed(true)}
+                  fallback={null}
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-end p-2.5 text-center">
-                  <span className="text-sm md:text-base font-black text-amber-300 drop-shadow truncate">
-                    {strike.card.nameKr}
-                  </span>
+
+                {/* 중심 충돌 스파크 파티클 버스트 */}
+                <div className="absolute w-44 h-44 md:w-56 md:h-56 rounded-full bg-radial from-white via-amber-400 to-transparent opacity-80 animate-hit-spark" />
+
+                {/* 공격 카드 프레임 */}
+                <div className="relative z-10 w-44 h-64 sm:w-48 sm:h-72 md:w-56 md:h-80 rounded-2xl overflow-hidden border-2 border-amber-400 shadow-[0_0_35px_rgba(245,158,11,0.8)]">
+                  <img
+                    src={strike.card.artUrl}
+                    alt={strike.card.nameKr}
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-transparent flex flex-col justify-end p-2.5 text-center">
+                    <span className="text-sm md:text-base font-black text-amber-300 drop-shadow truncate">
+                      {strike.card.nameKr}
+                    </span>
+                  </div>
                 </div>
               </div>
+
+              {strike.defenderHpBefore !== undefined && strike.defenderHpAfter !== undefined && (
+                <div className="relative z-20">
+                  <VerticalHpGauge
+                    label={strike.defenderName || '상대'}
+                    hpBefore={strike.defenderHpBefore}
+                    hpAfter={strike.defenderHpAfter}
+                    maxHp={strike.defenderMaxHp || 20}
+                    accent="cyan"
+                    showDelta={step === 'DAMAGE_STEP'}
+                  />
+                </div>
+              )}
             </div>
 
             {/* 하단: 데미지 스텝 결과 표시 */}
             <div className="relative mt-2 flex flex-col items-center">
-              <div className="text-xs font-black uppercase tracking-widest text-red-300 bg-red-950/80 border border-red-500/60 px-3 py-0.5 rounded-full mb-1">
-                ⚔️ DAMAGE STEP (데미지 스텝)
+              <div className="text-xs font-mono font-black uppercase tracking-widest text-red-300 bg-red-950/80 border border-red-500/60 px-3 py-0.5 rounded-sm mb-1">
+                DAMAGE STEP · 데미지 스텝
               </div>
-              <div className="text-6xl md:text-7xl font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-red-500 to-rose-700 drop-shadow-[0_0_35px_rgba(239,68,68,0.9)] animate-number-popup flex items-center gap-2">
-                <span>💥 -{strike.damage}</span>
-                <span className="text-3xl md:text-4xl not-italic font-extrabold text-amber-400 tracking-normal ml-1">
+              <div className="text-5xl md:text-7xl font-mono font-black italic tracking-tighter text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-red-500 to-rose-700 drop-shadow-[0_0_30px_rgba(239,68,68,0.9)] animate-number-popup flex items-baseline gap-2">
+                <span>-{strike.damage}</span>
+                <span className="text-2xl md:text-4xl not-italic font-extrabold text-amber-400 tracking-normal">
                   DMG
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-200 bg-black/70 px-4 py-1.5 rounded-full border border-red-500/40 mt-1.5 shadow">
-                <Zap className="w-3.5 h-3.5 text-amber-400" />
-                <span>
-                  {strike.damage > 0
-                    ? `[연격 데미지 스텝] ${strike.attackerName}의 공격으로 ${strike.damage} 데미지를 입혔습니다!`
-                    : `[연격 스텝 완료] 0 데미지 유틸리티/변주 연격 효과를 처리했습니다.`}
                 </span>
               </div>
             </div>
@@ -317,8 +324,8 @@ export const ComboStrikeOverlay: React.FC<ComboStrikeOverlayProps> = ({ strike, 
 
         <div className="mt-4 text-xs font-bold text-slate-300">
           {strike.isLethal ? (
-            <span className="text-amber-300 animate-pulse bg-red-950/80 px-4 py-1.5 rounded-full border border-red-500/60 shadow-[0_0_15px_rgba(239,68,68,0.5)]">
-              💥 결정타 적중! {isMultiplayer ? '잠시 후 피니시(카드 파쇄) 연출로 전환됩니다 ⏳' : '화면을 클릭하여 피니시(카드 파쇄) 연출로 이동 💥'}
+            <span className="text-amber-200 bg-red-950/85 px-4 py-1.5 rounded-sm border border-red-500/70 font-mono shadow-[0_0_15px_rgba(239,68,68,0.5)]">
+              {isMultiplayer ? '결정타 적중 — 잠시 후 피니시 연출로 전환됩니다' : '결정타 적중 — 클릭하여 피니시 진행'}
             </span>
           ) : isMultiplayer ? null : (
             '(클릭하여 다음 스텝으로 즉시 진행)'

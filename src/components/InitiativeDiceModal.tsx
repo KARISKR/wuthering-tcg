@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { PlayerState } from '../types/tcg';
 import { soundEffects } from '../utils/soundEffects';
-import confetti from 'canvas-confetti';
 import { Crown, FastForward, Shield, Sparkles, Swords, Zap } from 'lucide-react';
 
 export interface InitiativeChoiceDetail {
@@ -144,16 +143,6 @@ export const InitiativeDiceModal: React.FC<InitiativeDiceModalProps> = ({
       setPhase('RESULT');
       const isMyWin = externalDiceResult.winIdx === myPlayerIndex;
       soundEffects.playDiceLand(isMyWin);
-      if (isMyWin) {
-        try {
-          confetti({
-            particleCount: 50,
-            spread: 60,
-            origin: { y: 0.65 },
-            colors: ['#38bdf8', '#fbbf24', '#34d399', '#ffffff'],
-          });
-        } catch {}
-      }
     }
   }, [externalDiceResult, phase, myPlayerIndex]);
 
@@ -226,17 +215,7 @@ export const InitiativeDiceModal: React.FC<InitiativeDiceModalProps> = ({
 
         soundEffects.playDiceLand(isMyWin);
 
-        if (isMyWin) {
-          try {
-            confetti({
-              particleCount: 50,
-              spread: 60,
-              origin: { y: 0.65 },
-              colors: ['#38bdf8', '#fbbf24', '#34d399', '#ffffff'],
-            });
-          } catch {}
-          // 1P 승리 시: 유저가 직접 선공/후공을 선택할 수 있도록 대기
-        } else {
+        if (!isMyWin) {
           // 2P 승리 시: 상대가 AI이면 1.4초 후 선공 선택으로 자동 진행
           if (!isMultiplayer && player1.isAi) {
             completeTimerRef.current = window.setTimeout(() => {

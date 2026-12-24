@@ -119,20 +119,20 @@ export const PhaseBannerOverlay: React.FC<PhaseBannerOverlayProps> = React.memo(
       setIsFadingOut(false);
       soundEffects.playPhaseDraw();
 
-      // 1200ms 후 페이드아웃 시작 (메인 페이즈로 자동 전환하지 않고 종료)
+      // 950ms 후 페이드아웃 시작 (메인 페이즈로 자동 전환하지 않고 종료)
       timers.push(
         setTimeout(() => {
           setIsFadingOut(true);
-        }, 1200)
+        }, 950)
       );
 
-      // 1500ms 완전히 닫기
+      // 1200ms 완전히 닫기
       timers.push(
         setTimeout(() => {
           setIsVisible(false);
           setIsFadingOut(false);
           setCurrentBanner(null);
-        }, 1500)
+        }, 1200)
       );
     }
     // 1-2. 메인 액션 페이즈 (실제 드로우 완료 후 ACTION_PHASE 진입 시 별도 표출)
@@ -152,43 +152,13 @@ export const PhaseBannerOverlay: React.FC<PhaseBannerOverlayProps> = React.memo(
             badge: 'YOUR TURN · MAIN PHASE',
             color: 'border-amber-400/90 text-amber-300',
             gradient: 'from-amber-950/95 via-slate-900/95 to-amber-950/95',
-            icon: <Sparkles className="w-6 h-6 text-amber-400 animate-spin" />,
+            icon: <Sparkles className="w-6 h-6 text-amber-400" />,
           };
 
       setCurrentBanner(mainData);
       setIsVisible(true);
       setIsFadingOut(false);
       soundEffects.playPhaseAction();
-
-      timers.push(
-        setTimeout(() => {
-          setIsFadingOut(true);
-        }, 1200)
-      );
-
-      timers.push(
-        setTimeout(() => {
-          setIsVisible(false);
-          setIsFadingOut(false);
-          setCurrentBanner(null);
-        }, 1500)
-      );
-    }
-    // 2. 배틀 페이즈 (대결 세트 돌입)
-    else if (eventKey.startsWith('battle-')) {
-      const battleData: BannerData = {
-        title: 'BATTLE PHASE!',
-        sub: '삼각 상성(적 > 녹 > 청 > 적) 액션 카드 대결 돌입!',
-        badge: 'CLASH TIME',
-        color: 'border-amber-400/90 text-amber-300',
-        gradient: 'from-amber-950/95 via-slate-900/95 to-amber-950/95',
-        icon: <Swords className="w-7 h-7 text-amber-400 animate-bounce" />,
-      };
-
-      setCurrentBanner(battleData);
-      setIsVisible(true);
-      setIsFadingOut(false);
-      soundEffects.playPhaseBattle();
 
       timers.push(
         setTimeout(() => {
@@ -201,18 +171,48 @@ export const PhaseBannerOverlay: React.FC<PhaseBannerOverlayProps> = React.memo(
           setIsVisible(false);
           setIsFadingOut(false);
           setCurrentBanner(null);
-        }, 1250)
+        }, 1200)
+      );
+    }
+    // 2. 배틀 페이즈 (대결 세트 돌입)
+    else if (eventKey.startsWith('battle-')) {
+      const battleData: BannerData = {
+        title: 'BATTLE PHASE',
+        sub: '액션 카드 대결 · 상성 및 속도 판정',
+        badge: 'CLASH PHASE',
+        color: 'border-amber-400/90 text-amber-300',
+        gradient: 'from-amber-950/95 via-slate-900/95 to-amber-950/95',
+        icon: <Swords className="w-6 h-6 text-amber-400" />,
+      };
+
+      setCurrentBanner(battleData);
+      setIsVisible(true);
+      setIsFadingOut(false);
+      soundEffects.playPhaseBattle();
+
+      timers.push(
+        setTimeout(() => {
+          setIsFadingOut(true);
+        }, 800)
+      );
+
+      timers.push(
+        setTimeout(() => {
+          setIsVisible(false);
+          setIsFadingOut(false);
+          setCurrentBanner(null);
+        }, 1050)
       );
     }
     // 3. 연격 단계 (콤보 스트라이크)
     else if (eventKey.startsWith('combo-')) {
       const comboData: BannerData = {
-        title: 'COMBO STRIKE!',
-        sub: '연격 콤보 기회 획득! 적색(RED) 카드로 연속 추가 공격!',
-        badge: 'COMBO ATTACK',
+        title: 'COMBO STEP',
+        sub: '연격 단계 · 적색 카드로 연속 공격 가능',
+        badge: 'PURSUIT // COMBO',
         color: 'border-red-500 text-red-300',
         gradient: 'from-red-950/95 via-slate-900/95 to-red-950/95',
-        icon: <Flame className="w-7 h-7 text-red-400 animate-pulse" />,
+        icon: <Flame className="w-6 h-6 text-red-400" />,
       };
 
       setCurrentBanner(comboData);
@@ -223,7 +223,7 @@ export const PhaseBannerOverlay: React.FC<PhaseBannerOverlayProps> = React.memo(
       timers.push(
         setTimeout(() => {
           setIsFadingOut(true);
-        }, 850)
+        }, 800)
       );
 
       timers.push(
@@ -231,7 +231,7 @@ export const PhaseBannerOverlay: React.FC<PhaseBannerOverlayProps> = React.memo(
           setIsVisible(false);
           setIsFadingOut(false);
           setCurrentBanner(null);
-        }, 1150)
+        }, 1050)
       );
     }
     // 4. 엔드 페이즈 (턴 종료)
