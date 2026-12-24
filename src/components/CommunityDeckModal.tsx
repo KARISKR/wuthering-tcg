@@ -12,9 +12,11 @@ import {
   presetToCustomDeck,
   getActiveCustomDeck,
   saveUserDeck,
+  encodeDeckCode,
 } from '../utils/deckCode';
 import { DEDUPED_LV0_CHARACTERS, ALL_CHARACTERS } from '../data/cards';
 import { OFFICIAL_CARDS } from '../data/officialCards';
+import { TOURNAMENT_WINNING_DECK_PRESETS } from '../data/tournamentDecks';
 import { CardArt } from './CardArt';
 import { DeckHubTabs, type DeckHubTab } from './DeckHubTabs'; // [메뉴 최적화 2026-11] 카드 썸네일 축소본
 import { MAX_USER_DECKS } from './DeckListScreen';
@@ -35,6 +37,7 @@ import {
   Send,
   Crown,
   BookmarkPlus,
+  Trophy,
 } from 'lucide-react';
 
 interface CommunityDeckModalProps {
@@ -48,6 +51,31 @@ interface CommunityDeckModalProps {
 }
 
 const CARD_BY_CODE = new Map(OFFICIAL_CARDS.map((c) => [c.code, c]));
+
+const isTournamentDeck = (deck: SharedDeck) => deck.id.startsWith('preset-official-champ-');
+
+const TOURNAMENT_SHARED_DECKS: SharedDeck[] = TOURNAMENT_WINNING_DECK_PRESETS.map((preset) => {
+  let deckCode = '';
+  try {
+    deckCode = encodeDeckCode(presetToCustomDeck(preset));
+  } catch {
+    deckCode = '';
+  }
+  const isKr = preset.id.includes('-kr-');
+  return {
+    id: preset.id,
+    deckName: preset.name,
+    authorName: isKr ? '국내 공식 대회 우승' : '공식 대회 우승',
+    isAnonymous: false,
+    description: preset.description || '공식 대회 우승 덱 리스트',
+    deckCode,
+    deckPreset: preset,
+    createdAt: preset.createdAt ? new Date(preset.createdAt).getTime() : Date.now(),
+    likes: 0,
+    likedByMe: false,
+    tags: isKr ? ['공식대회', '국내우승'] : ['공식대회', '우승덱'],
+  };
+});
 
 /** 액션 덱 장수·색(공격/기동/방어) 비율·많이 넣은 카드 3종 */
 function summarizeDeck(preset: DeckPreset) {
@@ -107,7 +135,7 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
   onSelectAndEdit,
   currentEditingDeck,
 }) => {
-  const [activeTab, setActiveTab] = useState<'BROWSE' | 'SHARE'>('BROWSE');
+  const [activeTab, setActiveTab] = useState<'BROWSE' | 'TOURNAMENT' | 'SHARE'>('BROWSE');
   const [sharedDecks, setSharedDecks] = useState<SharedDeck[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'POPULAR' | 'LATEST' | 'NAME'>('POPULAR');
@@ -164,24 +192,25 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
   };
 
   const filteredDecks = useMemo(() => {
-    return sharedDecks
-      .filter((d) => {
-        if (searchQuery.trim()) {
-          const q = searchQuery.toLowerCase();
-          const matchName = d.deckName.toLowerCase().includes(q);
-          const matchAuthor = d.authorName.toLowerCase().includes(q);
-          const matchDesc = `${d.description}\n${d.strategy || ''}`.toLowerCase().includes(q);
-          if (!matchName && !matchAuthor && !matchDesc) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        if (sortBy === 'POPULAR') return b.likes - a.likes;
-        if (sortBy === 'LATEST') return b.createdAt - a.createdAt;
-        if (sortBy === 'NAME') return a.deckName.localeCompare(b.deckName);
-        return 0;
-      });
-  }, [sharedDecks, searchQuery, sortBy]);
+    const source = activeTab === 'TOURNAMENT' ? TOURNAMENT_SHARED_DECKS : sharedDecks;
+    const filtered = source.filter((d) => {
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchName = d.deckName.toLowerCase().includes(q);
+        const matchAuthor = d.authorName.toLowerCase().includes(q);
+        const matchDesc = `${d.description}\n${d.strategy || ''}`.toLowerCase().includes(q);
+        if (!matchName && !matchAuthor && !matchDesc) return false;
+      }
+      return true;
+    });
+    if (activeTab === 'TOURNAMENT') return filtered;
+    return filtered.sort((a, b) => {
+      if (sortBy === 'POPULAR') return b.likes - a.likes;
+      if (sortBy === 'LATEST') return b.createdAt - a.createdAt;
+      if (sortBy === 'NAME') return a.deckName.localeCompare(b.deckName);
+      return 0;
+    });
+  }, [activeTab, sharedDecks, searchQuery, sortBy]);
 
   const handleLike = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -217,7 +246,7 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
       saveUserDeck({
         ...customConfig,
         id: `user-deck-${Date.now()}`,
-        name: `[공유] ${deck.deckName}`,
+        name: isTournamentDeck(deck) ? `[우승] ${deck.deckName}` : `[공유] ${deck.deckName}`,
       });
     } catch (err) {
       alert('내 덱으로 가져오지 못했습니다: ' + err);
@@ -320,27 +349,41 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
 
           <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 w-full sm:w-auto">
             {/* 탭 전환 버튼 */}
-            <div className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-700/60 w-full sm:w-auto">
+            <div className="flex items-center bg-slate-900/90 p-1 rounded-xl border border-slate-700/60 w-full sm:w-auto overflow-x-auto">
               <button
                 onClick={() => {
                   setActiveTab('BROWSE');
                   setInspectingDeck(null);
                 }}
-                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'BROWSE'
                     ? 'bg-amber-600 text-slate-950 shadow-md font-black'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-                <span>공유된 덱 목록 ({sharedDecks.length})</span>
+                <span>공유 덱 ({sharedDecks.length})</span>
+              </button>
+              <button
+                onClick={() => {
+                  setActiveTab('TOURNAMENT');
+                  setInspectingDeck(null);
+                }}
+                className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                  activeTab === 'TOURNAMENT'
+                    ? 'bg-gradient-to-r from-amber-400 to-yellow-400 text-slate-950 shadow-md font-black'
+                    : 'text-amber-300/80 hover:text-amber-200'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span>우승자 덱 리스트 ({TOURNAMENT_SHARED_DECKS.length})</span>
               </button>
               <button
                 onClick={() => {
                   setActiveTab('SHARE');
                   setInspectingDeck(null);
                 }}
-                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial justify-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'SHARE'
                     ? 'bg-amber-500 text-slate-950 shadow-md font-black'
                     : 'text-slate-400 hover:text-slate-200'
@@ -363,8 +406,8 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
 
         <DeckHubTabs active="shared" onSwitch={(t) => (onSwitchHub ? onSwitchHub(t) : onClose())} />
 
-        {/* 탭 1: 공유 덱 둘러보기 (바뀐 덱 빌더 스타일 타일 그리드) */}
-        {activeTab === 'BROWSE' && (
+        {/* 탭 1 / 탭 2: 공유 덱 & 우승자 덱 리스트 둘러보기 */}
+        {(activeTab === 'BROWSE' || activeTab === 'TOURNAMENT') && (
           <div className="flex-1 flex flex-col min-h-0 relative z-20 short:overflow-y-auto custom-scrollbar">
             {/* 검색 & 필터 바 */}
             <div className="p-4 sm:p-5 short:p-2 border-b border-slate-800 bg-[#0d1226]/80 flex flex-wrap items-center justify-between gap-3 short:gap-2 shrink-0">
@@ -375,24 +418,35 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="덱 이름, 작성자, 소개·운용법 검색..."
+                  placeholder={
+                    activeTab === 'TOURNAMENT'
+                      ? '우승 덱 이름, 캐릭터(금희·카멜리아·앙코 등), 대회명 검색...'
+                      : '덱 이름, 작성자, 소개·운용법 검색...'
+                  }
                   className="w-full pl-10 pr-4 py-2 bg-slate-950/80 border border-slate-700/70 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 transition"
                 />
               </div>
 
-              {/* 정렬 셀렉트 */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 font-bold">정렬:</span>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
-                  className="bg-slate-950/80 border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-400 font-medium"
-                >
-                  <option value="POPULAR">❤️ 추천 많은 순</option>
-                  <option value="LATEST">⏱️ 최신 등록 순</option>
-                  <option value="NAME">🔤 이름 순</option>
-                </select>
-              </div>
+              {/* 정렬 셀렉트 (공유 덱 전용) / 우승 덱 안내 배지 */}
+              {activeTab === 'BROWSE' ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400 font-bold">정렬:</span>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="bg-slate-950/80 border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-400 font-medium"
+                  >
+                    <option value="POPULAR">❤️ 추천 많은 순</option>
+                    <option value="LATEST">⏱️ 최신 등록 순</option>
+                    <option value="NAME">🔤 이름 순</option>
+                  </select>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold">
+                  <Trophy className="w-3.5 h-3.5 text-amber-400" />
+                  <span>국내·해외 공식 대회 입상 및 우승 레시피</span>
+                </div>
+              )}
 
             </div>
 
@@ -450,19 +504,26 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
                                 {deck.isAnonymous ? '익명' : deck.authorName} · {formatTimeAgo(deck.createdAt)}
                               </div>
                             </div>
-                            <button
-                              type="button"
-                              onClick={(e) => handleLike(deck.id, e)}
-                              className={`shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black border cursor-pointer transition ${
-                                deck.likedByMe
-                                  ? 'bg-rose-500/30 text-rose-300 border-rose-500/60'
-                                  : 'bg-black/60 text-slate-300 border-slate-700/80 hover:bg-black/80'
-                              }`}
-                              title="추천하기"
-                            >
-                              <Heart className={`w-3 h-3 ${deck.likedByMe ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
-                              <span>{deck.likes}</span>
-                            </button>
+                            {isTournamentDeck(deck) ? (
+                              <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black border bg-amber-500/20 text-amber-300 border-amber-400/50">
+                                <Trophy className="w-3 h-3 text-amber-400" />
+                                <span>{deck.id.includes('-kr-') ? '국내 우승' : '공식 우승'}</span>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => handleLike(deck.id, e)}
+                                className={`shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-black border cursor-pointer transition ${
+                                  deck.likedByMe
+                                    ? 'bg-rose-500/30 text-rose-300 border-rose-500/60'
+                                    : 'bg-black/60 text-slate-300 border-slate-700/80 hover:bg-black/80'
+                                }`}
+                                title="추천하기"
+                              >
+                                <Heart className={`w-3 h-3 ${deck.likedByMe ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
+                                <span>{deck.likes}</span>
+                              </button>
+                            )}
                           </div>
 
                           <div className="text-xs truncate">
@@ -771,18 +832,20 @@ export const CommunityDeckModal: React.FC<CommunityDeckModalProps> = ({
               {/* 상세 하단 버튼 액션 바 */}
               <div className="px-3.5 sm:px-6 py-3 sm:py-4 short:py-1.5 border-t border-amber-400/20 bg-[#12162e]/90 flex flex-wrap short:flex-nowrap short:overflow-x-auto items-center justify-between gap-2 sm:gap-3 shrink-0 relative z-20">
                 <div className="flex flex-wrap short:flex-nowrap items-center gap-1.5 sm:gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={(e) => handleLike(inspectingDeck.id, e)}
-                    className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black border transition cursor-pointer whitespace-nowrap ${
-                      inspectingDeck.likedByMe
-                        ? 'bg-rose-500/20 text-rose-300 border-rose-500/60 shadow-rose-500/20'
-                        : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
-                    }`}
-                  >
-                    <Heart className={`w-4 h-4 shrink-0 ${inspectingDeck.likedByMe ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
-                    <span>추천 {inspectingDeck.likes}</span>
-                  </button>
+                  {!isTournamentDeck(inspectingDeck) && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleLike(inspectingDeck.id, e)}
+                      className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black border transition cursor-pointer whitespace-nowrap ${
+                        inspectingDeck.likedByMe
+                          ? 'bg-rose-500/20 text-rose-300 border-rose-500/60 shadow-rose-500/20'
+                          : 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                      }`}
+                    >
+                      <Heart className={`w-4 h-4 shrink-0 ${inspectingDeck.likedByMe ? 'fill-rose-500 text-rose-500' : 'text-slate-400'}`} />
+                      <span>추천 {inspectingDeck.likes}</span>
+                    </button>
+                  )}
 
                   <button
                     type="button"
