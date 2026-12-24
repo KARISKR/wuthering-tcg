@@ -59,10 +59,13 @@ interface LobbyXFeedPost {
   url: string;
   createdAt: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaType?: 'photo' | 'video';
+  videoUrl?: string;
 }
 
 const LOBBY_NOTICE_CACHE_KEY = 'wuthering_lobby_notice_cache_v1';
-const LOBBY_X_FEED_CACHE_KEY = 'wuthering_x_feed_cache_v4';
+const LOBBY_X_FEED_CACHE_KEY = 'wuthering_x_feed_cache_v5';
 const DEFAULT_X_FEED_POST: LobbyXFeedPost = {
   id: '2124783550511915192',
   handle: 'ucp_cardgame',
@@ -149,6 +152,7 @@ export const Lobby: React.FC<LobbyProps> = ({
       return DEFAULT_X_FEED_POST;
     }
   });
+  const [isXMediaModalOpen, setIsXMediaModalOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -674,16 +678,53 @@ export const Lobby: React.FC<LobbyProps> = ({
               <p className="flex-1 min-w-0 text-[12px] text-slate-200/90 leading-snug line-clamp-3 whitespace-pre-wrap break-words">
                 {xFeedPost.text}
               </p>
-              {xFeedPost.mediaUrl && (
-                <img
-                  src={xFeedPost.mediaUrl}
-                  alt="X 게시글 첨부 이미지"
-                  loading="lazy"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
+              {(xFeedPost.videoUrl || xFeedPost.mediaUrl) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setIsXMediaModalOpen(true);
                   }}
-                  className="w-16 h-16 rounded-lg object-cover border border-white/15 shrink-0 bg-slate-900"
-                />
+                  className="w-24 h-16 sm:w-28 sm:h-[72px] rounded-lg overflow-hidden border border-white/15 hover:border-sky-400/70 shrink-0 bg-slate-950 relative group/media cursor-pointer transition"
+                  title={xFeedPost.mediaType === 'video' ? '영상 크게 보기 (소리 포함)' : '이미지 크게 보기'}
+                >
+                  {xFeedPost.mediaType === 'video' && xFeedPost.videoUrl ? (
+                    <>
+                      <video
+                        src={xFeedPost.videoUrl}
+                        poster={xFeedPost.mediaUrl}
+                        muted
+                        loop
+                        playsInline
+                        autoPlay
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-black tracking-wide flex items-center gap-0.5">
+                        ▶ VIDEO
+                      </span>
+                    </>
+                  ) : (
+                    xFeedPost.mediaUrl && (
+                      <>
+                        <img
+                          src={xFeedPost.mediaUrl}
+                          alt="X 게시글 첨부 이미지"
+                          loading="lazy"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                          className="w-full h-full object-cover transition-transform duration-300 group-hover/media:scale-105"
+                        />
+                        {(xFeedPost.mediaUrls?.length || 0) > 1 && (
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black">
+                            +{(xFeedPost.mediaUrls?.length || 1) - 1}
+                          </span>
+                        )}
+                      </>
+                    )
+                  )}
+                </button>
               )}
             </div>
             <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-sky-300/80 group-hover:text-sky-300">
@@ -1154,6 +1195,70 @@ export const Lobby: React.FC<LobbyProps> = ({
               setIsFxStudioOpen(false);
             }}
           />
+        )}
+
+        {/* X 미디어 확대/재생 모달 */}
+        {isXMediaModalOpen && (xFeedPost.videoUrl || xFeedPost.mediaUrl) && (
+          <div
+            className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4"
+            onClick={() => setIsXMediaModalOpen(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="X 게시글 미디어 보기"
+          >
+            <div
+              className="relative max-w-4xl w-full max-h-[90vh] bg-[#0c111d] border border-white/15 rounded-2xl overflow-hidden shadow-2xl flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/10">
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-white truncate">{xFeedPost.authorName}</p>
+                  <p className="text-[11px] text-slate-400 truncate">@{xFeedPost.handle}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <a
+                    href={xFeedPost.url || 'https://x.com/ucp_cardgame'}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="h-8 px-3 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-200 text-xs font-bold flex items-center gap-1.5 transition"
+                  >
+                    X 원본 글 보기 <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setIsXMediaModalOpen(false)}
+                    className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer transition"
+                    aria-label="닫기"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto p-4 bg-slate-950/90 flex flex-col items-center gap-3">
+                {xFeedPost.mediaType === 'video' && xFeedPost.videoUrl ? (
+                  <video
+                    src={xFeedPost.videoUrl}
+                    poster={xFeedPost.mediaUrl}
+                    controls
+                    autoPlay
+                    playsInline
+                    className="max-h-[68vh] w-auto max-w-full rounded-xl bg-black"
+                  />
+                ) : (
+                  (xFeedPost.mediaUrls?.length ? xFeedPost.mediaUrls : xFeedPost.mediaUrl ? [xFeedPost.mediaUrl] : []).map(
+                    (imgUrl, idx) => (
+                      <img
+                        key={imgUrl}
+                        src={imgUrl}
+                        alt={`X 게시글 이미지 ${idx + 1}`}
+                        className="max-h-[68vh] w-auto max-w-full rounded-xl object-contain"
+                      />
+                    )
+                  )
+                )}
+              </div>
+            </div>
+          </div>
         )}
 
         {/* 화면 편집 모드 레이아웃 조절 패널 */}

@@ -30,7 +30,75 @@ export interface XFeedPost {
   url: string;
   createdAt: string;
   mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaType?: 'photo' | 'video';
+  videoUrl?: string;
   isPinned?: boolean;
+}
+
+interface MediaExtractResult {
+  mediaUrl?: string;
+  mediaUrls?: string[];
+  mediaType?: 'photo' | 'video';
+  videoUrl?: string;
+}
+
+interface RawMediaItem {
+  type?: string;
+  media_url_https?: string;
+  video_info?: {
+    variants?: Array<{ content_type?: string; url?: string; bitrate?: number }>;
+  };
+}
+
+function pickBestMp4Url(
+  variants?: Array<{ content_type?: string; type?: string; url?: string; src?: string; bitrate?: number }>
+): string | undefined {
+  if (!Array.isArray(variants) || variants.length === 0) return undefined;
+  const mp4s = variants
+    .map((v) => ({
+      mime: v.content_type || v.type || '',
+      url: v.url || v.src || '',
+      bitrate: typeof v.bitrate === 'number' ? v.bitrate : 0,
+    }))
+    .filter((v) => v.url && v.mime.toLowerCase().includes('mp4'));
+  if (mp4s.length === 0) return undefined;
+  mp4s.sort((a, b) => b.bitrate - a.bitrate);
+  return mp4s[0].url;
+}
+
+function extractMediaFromItems(items?: RawMediaItem[]): MediaExtractResult {
+  if (!Array.isArray(items) || items.length === 0) return {};
+
+  for (const item of items) {
+    const isVideoType = item?.type === 'video' || item?.type === 'animated_gif';
+    const mp4Url = pickBestMp4Url(item?.video_info?.variants);
+    if (isVideoType || mp4Url) {
+      if (mp4Url) {
+        return {
+          mediaType: 'video',
+          videoUrl: mp4Url,
+          ...(item.media_url_https ? { mediaUrl: item.media_url_https } : {}),
+        };
+      }
+    }
+  }
+
+  const photoUrls = Array.from(
+    new Set(
+      items
+        .map((item) => item?.media_url_https)
+        .filter((u): u is string => typeof u === 'string' && u.length > 0)
+    )
+  );
+  if (photoUrls.length > 0) {
+    return {
+      mediaType: 'photo',
+      mediaUrls: photoUrls,
+      mediaUrl: photoUrls[0],
+    };
+  }
+  return {};
 }
 
 const DEFAULT_HANDLE = 'ucp_cardgame';
@@ -64,11 +132,41 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
           text?: string;
           created_at?: string;
           author?: { name?: string; screen_name?: string };
-          media?: { photos?: Array<{ url?: string }> };
+          media?: {
+            videos?: Array<{ url?: string; thumbnail_url?: string; type?: string }>;
+            photos?: Array<{ url?: string }>;
+            all?: Array<{ url?: string; thumbnail_url?: string; type?: string }>;
+          };
         };
       };
       const tw = data?.tweet;
       if (tw?.id && tw?.text) {
+        const allItems = Array.isArray(tw.media?.all) ? tw.media.all : [];
+        const videoItem =
+          tw.media?.videos?.[0] ||
+          allItems.find((m) => m.type === 'video' || m.type === 'gif');
+        const photoUrls = (
+          tw.media?.photos?.length
+            ? tw.media.photos.map((p) => p.url)
+            : allItems.filter((m) => m.type === 'photo').map((m) => m.url)
+        ).filter((u): u is string => typeof u === 'string' && u.length > 0);
+
+        let mediaFields: MediaExtractResult = {};
+        if (videoItem?.url) {
+          const poster = videoItem.thumbnail_url || photoUrls[0];
+          mediaFields = {
+            mediaType: 'video',
+            videoUrl: videoItem.url,
+            ...(poster ? { mediaUrl: poster } : {}),
+          };
+        } else if (photoUrls.length > 0) {
+          mediaFields = {
+            mediaType: 'photo',
+            mediaUrls: photoUrls,
+            mediaUrl: photoUrls[0],
+          };
+        }
+
         return {
           id: String(tw.id),
           handle: tw.author?.screen_name || handle,
@@ -76,7 +174,7 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
           text: String(tw.text).trim(),
           url: tw.url || `https://x.com/${handle}/status/${tw.id}`,
           createdAt: tw.created_at ? new Date(tw.created_at).toISOString() : new Date().toISOString(),
-          ...(tw.media?.photos?.[0]?.url ? { mediaUrl: tw.media.photos[0].url } : {}),
+          ...mediaFields,
         };
       }
     }
@@ -95,11 +193,50 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
         text?: string;
         created_at?: string;
         user?: { name?: string; screen_name?: string };
-        entities?: { media?: Array<{ media_url_https?: string }> };
+        video?: {
+          poster?: string;
+          variants?: Array<{ type?: string; src?: string; bitrate?: number }>;
+        };
+        photos?: Array<{ url?: string }>;
+        mediaDetails?: RawMediaItem[];
+        entities?: { media?: RawMediaItem[] };
       };
       if (tw?.id_str && tw?.text) {
         const sn = tw.user?.screen_name || handle;
-        const mediaUrl = tw.entities?.media?.[0]?.media_url_https;
+        let mediaFields: MediaExtractResult = {};
+
+        const directVideoUrl = pickBestMp4Url(tw.video?.variants);
+        if (tw.video && directVideoUrl) {
+          const poster =
+            tw.video.poster ||
+            tw.mediaDetails?.[0]?.media_url_https ||
+            tw.photos?.[0]?.url ||
+            tw.entities?.media?.[0]?.media_url_https;
+          mediaFields = {
+            mediaType: 'video',
+            videoUrl: directVideoUrl,
+            ...(poster ? { mediaUrl: poster } : {}),
+          };
+        } else {
+          const fromDetails = extractMediaFromItems(tw.mediaDetails);
+          if (fromDetails.mediaUrl || fromDetails.videoUrl) {
+            mediaFields = fromDetails;
+          } else if (Array.isArray(tw.photos) && tw.photos.length > 0) {
+            const photoUrls = tw.photos
+              .map((p) => p.url)
+              .filter((u): u is string => typeof u === 'string' && u.length > 0);
+            if (photoUrls.length > 0) {
+              mediaFields = {
+                mediaType: 'photo',
+                mediaUrls: photoUrls,
+                mediaUrl: photoUrls[0],
+              };
+            }
+          } else {
+            mediaFields = extractMediaFromItems(tw.entities?.media);
+          }
+        }
+
         return {
           id: String(tw.id_str),
           handle: sn,
@@ -107,7 +244,7 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
           text: String(tw.text).replace(/\s*https:\/\/t\.co\/\w+\s*$/g, '').trim(),
           url: `https://x.com/${sn}/status/${tw.id_str}`,
           createdAt: tw.created_at ? new Date(tw.created_at).toISOString() : new Date().toISOString(),
-          ...(mediaUrl ? { mediaUrl } : {}),
+          ...mediaFields,
         };
       }
     }
@@ -138,7 +275,8 @@ export function parseLatestTweetFromSyndicationHtml(html: string, handle = DEFAU
       created_at?: string;
       retweeted_status?: unknown;
       user?: { name?: string; screen_name?: string };
-      entities?: { media?: Array<{ media_url_https?: string }> };
+      entities?: { media?: RawMediaItem[] };
+      extended_entities?: { media?: RawMediaItem[] };
     }> = [];
 
     for (const ent of entries) {
@@ -160,7 +298,10 @@ export function parseLatestTweetFromSyndicationHtml(html: string, handle = DEFAU
     // 트윗 끝의 https://t.co/... 미디어 단축 링크 제거 및 줄바꿈 정리
     const cleanText = rawText.replace(/\s*https:\/\/t\.co\/\w+\s*$/g, '').trim();
     const screenName = latest.user?.screen_name || handle;
-    const mediaUrl = latest.entities?.media?.[0]?.media_url_https;
+    const mediaFields = extractMediaFromItems([
+      ...(Array.isArray(latest.extended_entities?.media) ? latest.extended_entities.media : []),
+      ...(Array.isArray(latest.entities?.media) ? latest.entities.media : []),
+    ]);
 
     return {
       id: String(latest.id_str),
@@ -169,7 +310,7 @@ export function parseLatestTweetFromSyndicationHtml(html: string, handle = DEFAU
       text: cleanText || FALLBACK_POST.text,
       url: `https://x.com/${screenName}/status/${latest.id_str}`,
       createdAt: latest.created_at ? new Date(latest.created_at).toISOString() : new Date().toISOString(),
-      ...(mediaUrl ? { mediaUrl } : {}),
+      ...mediaFields,
     };
   } catch {
     return null;
@@ -259,6 +400,30 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (row?.post_json) {
         cachedPost = JSON.parse(row.post_json) as XFeedPost;
         cacheAgeMs = Date.now() - Date.parse(row.fetched_at || '');
+        if (cachedPost.isPinned && cachedPost.id && !cachedPost.mediaUrl && !cachedPost.videoUrl) {
+          const backfilled = await fetchTweetById(cachedPost.id, handle);
+          if (backfilled && (backfilled.mediaUrl || backfilled.videoUrl)) {
+            cachedPost = {
+              ...cachedPost,
+              ...(backfilled.mediaUrl ? { mediaUrl: backfilled.mediaUrl } : {}),
+              ...(backfilled.mediaUrls ? { mediaUrls: backfilled.mediaUrls } : {}),
+              ...(backfilled.mediaType ? { mediaType: backfilled.mediaType } : {}),
+              ...(backfilled.videoUrl ? { videoUrl: backfilled.videoUrl } : {}),
+              isPinned: true,
+            };
+            try {
+              await env.DB.prepare(
+                `INSERT INTO x_feed_cache (handle, post_json, fetched_at)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT(handle) DO UPDATE SET post_json = excluded.post_json, fetched_at = excluded.fetched_at`
+              )
+                .bind(handle, JSON.stringify(cachedPost), new Date().toISOString())
+                .run();
+            } catch {
+              // 백필 캐시 저장 실패 무시
+            }
+          }
+        }
         if (cachedPost.isPinned || (Number.isFinite(cacheAgeMs) && cacheAgeMs < CACHE_TTL_MS)) {
           return new Response(JSON.stringify({ ok: true, source: 'cache', post: cachedPost }), { status: 200, headers });
         }
