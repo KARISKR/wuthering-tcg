@@ -21,15 +21,15 @@ export const DEFAULT_LOBBY_LAYOUT: LobbyLayoutConfig = {
   characterY: -50,
   logoScale: 0.8,
   logoGap: 110,
-  uiScale: 1.2,
-  bgDim: 0,
+  uiScale: 1.13,
+  bgDim: 17,
   bgBlur: 0,
-  bgScale: 1.0,
-  bgPosX: 50,
-  bgPosY: 50,
+  bgScale: 1.28,
+  bgPosX: 32,
+  bgPosY: 100,
 };
 
-export const LOBBY_LAYOUT_STORAGE_KEY = 'wuthering_lobby_layout_v10';
+export const LOBBY_LAYOUT_STORAGE_KEY = 'wuthering_lobby_layout_v11';
 
 export function loadLobbyLayout(): LobbyLayoutConfig {
   try {
