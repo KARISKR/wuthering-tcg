@@ -657,7 +657,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         const base = {
           id: incoming.id,
           timestamp: incoming.timestamp || nowTs,
-          gameMode: 'MULTIPLAYER',
+          gameMode: incoming.gameMode === 'AI' ? 'AI' : 'MULTIPLAYER',
           totalTurns: incoming.totalTurns || 1,
           winner: incoming.winner,
           p0Leader: incoming.p0Leader,

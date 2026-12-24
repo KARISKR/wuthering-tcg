@@ -395,20 +395,34 @@ export async function fetchPublicReplayDetail(replayId: string): Promise<BattleR
 }
 
 /**
- * 멀티배틀 종료 시 방장(Host)이 서버에 리플레이 자동 업로드
+ * 공개 리플레이 등록 자격 판정:
+ * - 온라인 멀티플레이(MULTIPLAYER) 또는 싱글 AI 대전(AI)
+ * - 6턴 이상 진행
+ * - 어느 한쪽의 HP가 0 이하로 결착(항복/중도 이탈 제외)
+ * - 로그 8건 이상
+ */
+export function isEligiblePublicReplay(
+  replay: Pick<BattleReplayData, 'gameMode' | 'totalTurns' | 'p0Hp' | 'p1Hp' | 'logs'>
+): boolean {
+  const isAllowedMode = replay.gameMode === 'MULTIPLAYER' || replay.gameMode === 'AI';
+  const isKoFinish = replay.p0Hp <= 0 || replay.p1Hp <= 0;
+  return isAllowedMode && replay.totalTurns >= 6 && isKoFinish && replay.logs.length >= 8;
+}
+
+/**
+ * 대전 종료 시(멀티배틀 방장 또는 싱글 AI 대전) 서버에 공개 리플레이 자동 업로드
  * 덱 유출을 방지하기 위해 덱 원본 목록을 제거하고 순수 경기 스냅샷/로그만 전송
  */
 export async function uploadPublicMultiplayerReplay(replay: BattleReplayData): Promise<boolean> {
   try {
-    // 최소 2턴 이상 및 로그 8건 이상인 정상 경기만 등록
-    if (replay.totalTurns < 2 || replay.logs.length < 8) {
+    if (!isEligiblePublicReplay(replay)) {
       return false;
     }
 
     const payload = {
       id: replay.id,
       timestamp: replay.timestamp,
-      gameMode: 'MULTIPLAYER',
+      gameMode: replay.gameMode === 'AI' ? 'AI' : 'MULTIPLAYER',
       totalTurns: replay.totalTurns,
       winner: replay.winner,
       p0Leader: replay.p0Leader,
@@ -418,6 +432,7 @@ export async function uploadPublicMultiplayerReplay(replay: BattleReplayData): P
       p0Name: replay.p0Name,
       p1Name: replay.p1Name,
       logs: replay.logs,
+      ...(replay.v2 ? { v2: replay.v2 } : {}),
     };
 
     const res = await fetch('/api/community?type=replays', {
@@ -431,4 +446,6 @@ export async function uploadPublicMultiplayerReplay(replay: BattleReplayData): P
     return false;
   }
 }
+
+export const uploadPublicReplay = uploadPublicMultiplayerReplay;
 

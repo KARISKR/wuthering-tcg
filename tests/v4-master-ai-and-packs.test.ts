@@ -16,7 +16,15 @@ import {
   finalizeEndPhase,
   addCardsToHand,
   drawSingleCardFromDeck,
+  upgradeCharacter,
+  placeAnomalyToken,
+  removeAnomalyToken,
+  removeAnomalyTokensFromPlayer,
+  countSlotAnomalyTokens,
+  countPlayerAnomalyTokens,
+  getSlotsWithAnomalyToken,
 } from '../src/engine/gameEngine';
+import { isEligiblePublicReplay } from '../src/utils/replayManager';
 import {
   decideAiMulligan,
   runAiActionPhase,
@@ -281,5 +289,140 @@ describe('V4 Modular Engine, Jan 30 BP02 Expansion Architecture & Master Lookahe
       finished++;
     }
     expect(finished).toBe(10);
+  });
+
+  it('5) [BP02 이상 효과 — 풍식 효과 토큰] 배치 후 캐릭터 레벨업 시 토큰이 유지되며, 제거 시 결정적 시드 RNG로 패 1장 덱 아래 배치 + 1턴 1회 제한 + 엔드 페이즈 드로우가 동작한다', () => {
+    // 5-a) placeAnomalyToken + upgradeCharacter preserves anomalyTokens
+    let state = createInitialGameState('STARTER_ROVER', 'STARTER_CHIXIA', 'SOLO_DUAL', null, null, undefined, undefined, 20270130);
+    state.phase = 'ACTION_PHASE';
+    state.activePlayerIndex = 0;
+
+    state = placeAnomalyToken(state, 0, 'leader', 'AERO_EROSION', 2, '테스트 부여');
+    expect(countSlotAnomalyTokens(state.players[0].slots.leader, 'AERO_EROSION')).toBe(2);
+    expect(countPlayerAnomalyTokens(state.players[0], 'AERO_EROSION')).toBe(2);
+    expect(getSlotsWithAnomalyToken(state.players[0], 'AERO_EROSION')).toEqual(['leader']);
+
+    const leaderCharName = state.players[0].slots.leader.characterName;
+    const lv1Evo = state.players[0].characterDeck.find(
+      (c) => c.level === 1 && (c.characterName === leaderCharName || c.nameKr.includes(leaderCharName))
+    );
+    expect(lv1Evo).toBeDefined();
+    const discardId = state.players[0].hand[0].id;
+    const upgRes = upgradeCharacter(state, 0, 'leader', lv1Evo!.id, [discardId]);
+    expect(upgRes.success).toBe(true);
+    state = upgRes.newState;
+    expect(state.players[0].slots.leader.level).toBe(1);
+    expect(countSlotAnomalyTokens(state.players[0].slots.leader, 'AERO_EROSION')).toBe(2);
+
+    // 5-b) removeAnomalyToken triggers deterministically via seeded RNG, respects 1/turn limit, and executeEndPhase draws 1 card
+    const runRemovalSequence = (seed: number) => {
+      let s = createInitialGameState('STARTER_ROVER', 'STARTER_CHIXIA', 'SOLO_DUAL', null, null, undefined, undefined, seed);
+      s.phase = 'ACTION_PHASE';
+      s = placeAnomalyToken(s, 1, 'leader', 'AERO_EROSION', 2, '카르티시아');
+      s = placeAnomalyToken(s, 1, 'leftSupport', 'AERO_EROSION', 1, '카르티시아');
+
+      const handIdsBefore = s.players[1].hand.map((c) => c.id);
+      const deckLenBefore = s.players[1].actionDeck.length;
+
+      // 1번째 제거 -> 스킬 발동 (랜덤 패 1장 덱 맨 아래 배치 + 종료 드로우 1 예약)
+      const r1 = removeAnomalyToken(s, 1, 'leader', 'AERO_EROSION', 1, '카르티시아 Lv.0');
+      expect(r1.removedCount).toBe(1);
+      expect(r1.skillTriggered).toBe(true);
+      expect(r1.state.players[1].hand.length).toBe(handIdsBefore.length - 1);
+      expect(r1.state.players[1].actionDeck.length).toBe(deckLenBefore + 1);
+      const movedCard = r1.state.players[1].actionDeck[r1.state.players[1].actionDeck.length - 1];
+      expect(handIdsBefore).toContain(movedCard.id);
+      expect(r1.state.players[1].actionFlags.aeroErosionTriggeredThisTurn).toBe(true);
+      expect(r1.state.players[1].actionFlags.pendingAeroErosionEndDraws).toBe(1);
+
+      // 같은 턴 2번째 제거(다중 슬롯 포함) -> 토큰은 정상 제거되지만 1턴 1회 제한으로 스킬 미발동
+      const r2 = removeAnomalyTokensFromPlayer(r1.state, 1, 'AERO_EROSION', 2, '카르티시아 Lv.2');
+      expect(r2.removedCount).toBe(2);
+      expect(r2.skillTriggered).toBe(false);
+      expect(countPlayerAnomalyTokens(r2.state.players[1], 'AERO_EROSION')).toBe(0);
+      expect(r2.state.players[1].hand.length).toBe(handIdsBefore.length - 1);
+      expect(r2.state.players[1].actionFlags.pendingAeroErosionEndDraws).toBe(1);
+
+      // 엔드 페이즈에서 예약된 카드 1장 드로우 실행
+      const handBeforeEnd = r2.state.players[1].hand.length;
+      const afterEnd = executeEndPhase(r2.state);
+      expect(afterEnd.players[1].hand.length).toBe(handBeforeEnd + 1);
+      expect(afterEnd.players[1].actionFlags.pendingAeroErosionEndDraws).toBe(0);
+
+      // 턴 마무리 후 다음 턴 플래그 초기화 확인
+      const nextTurnState = finalizeEndPhase(afterEnd);
+      expect(nextTurnState.players[1].actionFlags.aeroErosionTriggeredThisTurn).toBe(false);
+      expect(nextTurnState.players[1].actionFlags.pendingAeroErosionEndDraws).toBe(0);
+
+      return movedCard.id;
+    };
+
+    // 동일 시드로 두 번 실행 시 완전히 동일한 카드가 선택됨 (결정적 RNG 검증)
+    const movedRun1 = runRemovalSequence(77777);
+    const movedRun2 = runRemovalSequence(77777);
+    expect(movedRun1).toBe(movedRun2);
+  });
+
+  it('6) [공개 리플레이 자격 검증] isEligiblePublicReplay가 AI/MULTIPLAYER 6턴 이상 KO 완주만 허용하고 5턴 이하·SOLO_DUAL·비KO 종료를 거부한다', () => {
+    const dummyLogs = Array.from({ length: 10 }, (_, idx) => ({
+      id: `l-${idx}`,
+      turn: 1,
+      text: 'log',
+      type: 'ACTION' as const,
+      timestamp: 1000 + idx,
+    }));
+
+    expect(
+      isEligiblePublicReplay({
+        gameMode: 'AI',
+        totalTurns: 6,
+        p0Hp: 12,
+        p1Hp: 0,
+        logs: dummyLogs,
+      })
+    ).toBe(true);
+
+    expect(
+      isEligiblePublicReplay({
+        gameMode: 'MULTIPLAYER',
+        totalTurns: 8,
+        p0Hp: 0,
+        p1Hp: 5,
+        logs: dummyLogs,
+      })
+    ).toBe(true);
+
+    // 5턴 이하 거부
+    expect(
+      isEligiblePublicReplay({
+        gameMode: 'AI',
+        totalTurns: 5,
+        p0Hp: 14,
+        p1Hp: 0,
+        logs: dummyLogs,
+      })
+    ).toBe(false);
+
+    // SOLO_DUAL 거부
+    expect(
+      isEligiblePublicReplay({
+        gameMode: 'SOLO_DUAL',
+        totalTurns: 10,
+        p0Hp: 10,
+        p1Hp: 0,
+        logs: dummyLogs,
+      })
+    ).toBe(false);
+
+    // 비KO 종료(양측 HP > 0) 거부
+    expect(
+      isEligiblePublicReplay({
+        gameMode: 'MULTIPLAYER',
+        totalTurns: 9,
+        p0Hp: 8,
+        p1Hp: 6,
+        logs: dummyLogs,
+      })
+    ).toBe(false);
   });
 });

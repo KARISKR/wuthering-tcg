@@ -30,6 +30,13 @@ export interface DamageCalcContext {
   actionArea: ActionCard[];
 }
 
+export interface BattlePhaseStartHookContext {
+  state: GameState;
+  playerIndex: 0 | 1;
+  opponentIndex: 0 | 1;
+  card: CharacterCard;
+}
+
 export interface BattleStepHookContext {
   state: GameState;
   playerIndex: 0 | 1;
@@ -110,6 +117,7 @@ export interface CardEffectPlugin {
   calcCostDelta?: (ctx: CostCalcContext) => number;
   calcBattleSpeed?: (ctx: SpeedCalcContext) => number | undefined;
   calcBonusDamage?: (ctx: DamageCalcContext) => number;
+  onBattlePhaseStart?: (ctx: BattlePhaseStartHookContext) => GameState;
   onBattleStep?: (ctx: BattleStepHookContext) => GameState;
   onJudgment?: (ctx: JudgmentHookContext) => GameState;
   onComboStep?: (ctx: ComboStepHookContext) => ComboStepHookResult;

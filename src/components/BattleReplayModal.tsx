@@ -465,14 +465,14 @@ export const BattleReplayModal: React.FC<BattleReplayModalProps> = ({
             isLoadingPublic ? (
               <div className="h-72 flex flex-col items-center justify-center text-amber-400 gap-3">
                 <Loader2 className="w-10 h-10 animate-spin opacity-80" />
-                <p className="font-bold text-sm text-slate-300">공개 멀티배틀 리플레이 목록을 불러오는 중...</p>
+                <p className="font-bold text-sm text-slate-300">공개 리플레이 목록을 불러오는 중...</p>
               </div>
             ) : filteredPublicReplays.length === 0 ? (
               <div className="h-72 flex flex-col items-center justify-center text-slate-500 gap-3 text-center">
                 <Globe className="w-12 h-12 opacity-30 text-amber-400" />
-                <p className="font-bold text-base text-slate-300">등록된 멀티배틀 공개 리플레이가 없습니다</p>
+                <p className="font-bold text-base text-slate-300">등록된 공개 리플레이가 없습니다</p>
                 <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
-                  멀티배틀을 2턴 이상 완료하면 방장 측에서 자동으로 이곳에 등록됩니다.
+                  온라인 1:1 및 싱글 AI 대전(6턴 이상 · HP 0 결착 경기)이 자동으로 이곳에 공유됩니다.
                 </p>
               </div>
             ) : (
@@ -502,12 +502,19 @@ export const BattleReplayModal: React.FC<BattleReplayModalProps> = ({
                         </div>
                       )}
 
-                      {/* 타일 상단 뱃지: 공개 멀티배틀 & 승리자 */}
+                      {/* 타일 상단 뱃지: 모드 & 승리자 */}
                       <div className="relative z-10 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-amber-950/90 text-amber-200 border border-amber-500/50 flex items-center gap-1 backdrop-blur-md">
-                          <Globe className="w-3.5 h-3.5 text-amber-400" />
-                          <span>멀티배틀</span>
-                        </span>
+                        {rep.gameMode === 'AI' ? (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-950/90 text-cyan-200 border border-cyan-500/50 flex items-center gap-1 backdrop-blur-md">
+                            <Bot className="w-3.5 h-3.5 text-cyan-300" />
+                            <span>AI 대전</span>
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-violet-950/90 text-violet-200 border border-violet-500/50 flex items-center gap-1 backdrop-blur-md">
+                            <Globe className="w-3.5 h-3.5 text-violet-300" />
+                            <span>온라인 1:1</span>
+                          </span>
+                        )}
 
                         <span
                           className={`text-[11px] font-black px-2.5 py-0.5 rounded-full border shadow-sm backdrop-blur-md flex items-center gap-1 ${

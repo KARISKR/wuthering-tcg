@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { CardArt } from './CardArt';
 import { CharacterCard } from '../types/tcg';
 import { CardView, CardZoomModal } from './CardView';
-import { ArrowLeftRight, ChevronUp, Crown, UserCheck, Layers } from 'lucide-react';
+import { ArrowLeftRight, ChevronUp, Crown, UserCheck, Layers, Wind } from 'lucide-react';
+import { ANOMALY_TOKEN_META } from '../engine/modules/anomalyTokens';
 import { getCharacterOpeningQuote } from '../data/characterQuotes';
 import { useLongPress } from '../hooks/useLongPress';
 
@@ -57,6 +58,7 @@ export const CharacterSlot: React.FC<CharacterSlotProps> = ({
 
   const charIdentifier = card?.characterName || card?.nameKr;
   const openingQuote = isLeader && card ? getCharacterOpeningQuote(charIdentifier) : undefined;
+  const aeroCount = card?.anomalyTokens?.filter((t) => t === 'AERO_EROSION').length || 0;
 
   // 코너 브라켓 색상 (리더: 택티컬 오렌지 #f97316, 상대 서포트: 시안, 내 서포트: 오렌지/화이트)
   const bracketColor = isLeader
@@ -185,6 +187,20 @@ export const CharacterSlot: React.FC<CharacterSlotProps> = ({
           showZoomModal={false}
           className="transition-transform duration-200"
         />
+
+        {/* 이상 효과 토큰 배지 (예: BP02-086 「풍식 효과」 토큰) */}
+        {aeroCount > 0 && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            title={`[${ANOMALY_TOKEN_META.AERO_EROSION.nameKr} (${ANOMALY_TOKEN_META.AERO_EROSION.code})] ×${aeroCount}\n${ANOMALY_TOKEN_META.AERO_EROSION.description}`}
+            className="absolute bottom-7 left-1 z-20 flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950/90 border border-emerald-400/80 text-emerald-200 font-black text-[10px] tracking-tight shadow-[0_0_10px_rgba(16,185,129,0.55)] backdrop-blur-xs"
+          >
+            <Wind className="w-3 h-3 text-emerald-300 shrink-0" />
+            <span>
+              {ANOMALY_TOKEN_META.AERO_EROSION.shortLabel} ×{aeroCount}
+            </span>
+          </div>
+        )}
 
         {/* 모바일/컴팩트 화면용 고대비 레벨·이름 하단 배지 */}
         {card && (

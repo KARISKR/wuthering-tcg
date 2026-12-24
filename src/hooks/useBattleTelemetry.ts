@@ -6,6 +6,7 @@ import { GameAction } from '../engine/events';
 import {
   BattleReplayData,
   createBattleReplayData,
+  isEligiblePublicReplay,
   uploadPublicMultiplayerReplay,
   ReplayV2,
 } from '../utils/replayManager';
@@ -107,12 +108,15 @@ export function useBattleTelemetry({
         customDeck,
         opponentDeck
       );
+    }
 
-      if (replayData.totalTurns >= 2) {
-        uploadPublicMultiplayerReplay(replayData).catch((err) => {
-          console.warn('[Auto Upload Public Replay Error]:', err);
-        });
-      }
+    // [공개 리플레이] 멀티배틀 방장 또는 싱글 AI 대전 중 6턴 이상 · HP 0 결착 경기만 자동 업로드
+    const canUploadPublic =
+      (isMultiplayer && isHost) || (!isMultiplayer && gameState.gameMode === 'AI');
+    if (canUploadPublic && isEligiblePublicReplay(replayData)) {
+      uploadPublicMultiplayerReplay(replayData).catch((err) => {
+        console.warn('[Auto Upload Public Replay Error]:', err);
+      });
     }
   }, [
     gameState,

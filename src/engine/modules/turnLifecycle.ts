@@ -532,6 +532,8 @@ export function executeStartPhase(state: GameState): GameState {
       firstDamageTakenReducedThisTurn: false,
       damageTakenThisTurn: false,
       shorekeeperLv2HealDrawCount: 0,
+      aeroErosionTriggeredThisTurn: false,
+      pendingAeroErosionEndDraws: 0,
     };
   }
   p0.comboCount = 0;
@@ -740,14 +742,16 @@ export function upgradeCharacter(
   player.characterDeck = player.characterDeck.filter((c) => c.id !== upgradeCardId);
 
   const previousStack = currentSlotCard.underlyingCards || [];
+  const { underlyingCards: _prevUnder, anomalyTokens: _prevTokens, ...cleanCurrentSlotCard } = currentSlotCard;
   const updatedUnderlyingCards = [
     ...previousStack,
-    { ...currentSlotCard, underlyingCards: undefined },
+    cleanCurrentSlotCard,
   ];
 
   player.slots[targetSlot] = {
     ...upgradeCard,
     underlyingCards: updatedUnderlyingCards,
+    anomalyTokens: currentSlotCard.anomalyTokens ? [...currentSlotCard.anomalyTokens] : undefined,
   };
   player.actionFlags.upgraded = true;
 
@@ -1016,6 +1020,31 @@ export function executeEndPhase(state: GameState, skipEndTurnSkills: boolean = f
       const opp = i === 0 ? p1 : p0;
       const lCards = getAllCardsInSlot(pl.slots.leader);
 
+      // 「풍식 효과」 토큰 [BP02-086]: 이번 턴 종료 시, 예약된 카드 드로우 실행
+      const pendingAeroDraws = pl.actionFlags.pendingAeroErosionEndDraws || 0;
+      if (pendingAeroDraws > 0) {
+        const aeroDrawnCards: ActionCard[] = [];
+        for (let d = 0; d < pendingAeroDraws; d++) {
+          const drawn = drawSingleCardFromDeck(pl);
+          if (drawn) aeroDrawnCards.push(drawn);
+        }
+        pl.actionFlags.pendingAeroErosionEndDraws = 0;
+        if (aeroDrawnCards.length > 0) {
+          addCardsToHand(pl, aeroDrawnCards);
+          newState = addLog(
+            newState,
+            `[풍식 효과 종료 드로우] ${pl.name}이(가) 「풍식 효과」 토큰 스킬로 카드 ${aeroDrawnCards.length}장([${aeroDrawnCards.map((c) => c.nameKr).join(', ')}])을 뽑았습니다.`,
+            'ACTION',
+            i as 0 | 1,
+            {
+              cardArt: aeroDrawnCards[0].artUrl,
+              cardName: aeroDrawnCards[0].nameKr,
+              effectTag: '풍식 종료 드로우',
+            }
+          );
+        }
+      }
+
       // 방랑자(남) Lv.2 [SD02-001] 리더: 각 턴 종료 시 카드 1장 드로우
       if (lCards.some((c) => c.code?.startsWith('SD02-001'))) {
         const drawn = drawSingleCardFromDeck(pl);
@@ -1238,6 +1267,11 @@ export function finalizeEndPhase(state: GameState): GameState {
   p1.clashCardReady = false;
   p1.introSkillBonusDrawCount = 0; // 결말의 순환 [BP01-057] "이번 턴에" 효과 만료
 
+  p0.actionFlags.aeroErosionTriggeredThisTurn = false;
+  p0.actionFlags.pendingAeroErosionEndDraws = 0;
+  p1.actionFlags.aeroErosionTriggeredThisTurn = false;
+  p1.actionFlags.pendingAeroErosionEndDraws = 0;
+
   newState.isOpponentHandScanned = false;
   newState.players = [p0, p1];
 
@@ -1338,10 +1372,11 @@ export function resolvePendingChoice(
       const lv2Card = deckIdx !== -1 ? player.characterDeck.splice(deckIdx, 1)[0] : chosenChar;
 
       const previousStack = prevSlotChar.underlyingCards || [];
-      const { underlyingCards: _, ...cleanCurrent } = prevSlotChar;
+      const { underlyingCards: _, anomalyTokens: _prevTokens, ...cleanCurrent } = prevSlotChar;
       const stackedCard: CharacterCard = {
         ...lv2Card,
         underlyingCards: [...previousStack, cleanCurrent],
+        anomalyTokens: prevSlotChar.anomalyTokens ? [...prevSlotChar.anomalyTokens] : undefined,
       };
       player.slots[targetSlot] = stackedCard;
 

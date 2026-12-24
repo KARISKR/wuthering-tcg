@@ -19,5 +19,6 @@ export * from './modules/damageAndPassives';
 export * from './modules/clashAndJudgment';
 export * from './modules/comboAndBattleEnd';
 export * from './modules/turnLifecycle';
+export * from './modules/anomalyTokens';
 export * from './effects/cardEffectRegistry';
 export * from './tacticalPreview';

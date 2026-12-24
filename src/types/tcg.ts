@@ -1,5 +1,6 @@
 export type CardColor = 'RED' | 'GREEN' | 'BLUE';
 export type CardKind = 'CHARACTER' | 'ACTION';
+export type AnomalyTokenType = 'AERO_EROSION';
 
 // 속성 타입 (명조 원작 설정: 회절, 기류, 용융, 응결, 인멸, 전도 및 영문 하위호환)
 export type ElementType =
@@ -58,6 +59,7 @@ export interface CharacterCard {
   passiveSkill?: string; // 지속 패시브
   rarity?: string; // 공식 희귀도 (★ ~ ★★★★★, PR★★)
   underlyingCards?: CharacterCard[]; // 진화/레벨업으로 하위에 겹쳐진 이전 레벨 카드 스택 (보유 스킬 상속용)
+  anomalyTokens?: AnomalyTokenType[]; // 이상 효과 토큰 (예: BP02-086 「풍식 효과」 토큰, 진화/교대 시 유지)
 }
 
 // 액션 카드 (메인 덱)
@@ -118,6 +120,8 @@ export interface PlayerState {
     damageTakenThisTurn?: boolean;
     shorekeeperLv2HealDrawCount?: number;
     leaderSwapLockedThisTurn?: boolean;
+    aeroErosionTriggeredThisTurn?: boolean;
+    pendingAeroErosionEndDraws?: number;
   };
   // 연격 횟수 및 무제한 여부
   comboCount: number;
