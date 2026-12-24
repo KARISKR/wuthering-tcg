@@ -153,6 +153,7 @@ export const Lobby: React.FC<LobbyProps> = ({
     }
   });
   const [isXMediaModalOpen, setIsXMediaModalOpen] = useState(false);
+  const [rightPanelTab, setRightPanelTab] = useState<'notice' | 'x'>('notice');
 
   useEffect(() => {
     let cancelled = false;
@@ -434,7 +435,7 @@ export const Lobby: React.FC<LobbyProps> = ({
 
   type CardVariant = 'desktop' | 'mobile' | 'short';
   const CARD_SIZE: Record<CardVariant, { box: string; title: string; sub: string; badge: string }> = {
-    desktop: { box: 'h-[280px] lg:h-[320px] 2xl:h-[380px] lg:[@media(max-height:760px)]:h-[290px] p-6 rounded-[18px]', title: 'text-4xl lg:text-[42px]', sub: 'text-sm', badge: 'text-[11px] px-2.5 py-1' },
+    desktop: { box: 'h-[260px] lg:h-[296px] 2xl:h-[344px] lg:[@media(max-height:760px)]:h-[268px] p-5 lg:p-6 rounded-[18px]', title: 'text-4xl lg:text-[42px]', sub: 'text-sm', badge: 'text-[11px] px-2.5 py-1' },
     mobile: { box: 'h-[132px] p-3 rounded-2xl', title: 'text-[21px]', sub: 'text-[11px]', badge: 'text-[10px] px-2 py-0.5' },
     short: { box: 'h-[148px] p-3.5 rounded-2xl', title: 'text-2xl', sub: 'text-xs', badge: 'text-[10px] px-2 py-0.5' },
   };
@@ -447,7 +448,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           setHash('#battle');
           setDeckSelectMode((prev) => prev ?? 'AI');
         }}
-        className={`group relative overflow-hidden ${s.box} border-2 border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.3)] hover:shadow-[0_0_40px_rgba(245,158,11,0.5)] flex flex-col justify-between text-left cursor-pointer transition active:scale-[0.98]`}
+        className={`group relative overflow-hidden ${s.box} border-2 border-amber-400 shadow-[0_0_28px_rgba(245,158,11,0.3)] hover:shadow-[0_0_40px_rgba(245,158,11,0.5)] hover:-translate-y-0.5 flex flex-col justify-between text-left cursor-pointer transition active:scale-[0.98]`}
       >
         <span
           className="absolute inset-0 bg-cover transition-transform duration-700 group-hover:scale-105"
@@ -462,7 +463,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           <span className={`text-slate-200 ${s.sub}`}>{variant === 'desktop' ? 'AI 대전 또는 1인 2역 연습. 덱을 고르고 바로 시작합니다.' : 'AI 대전 · 1인 2역'}</span>
           {variant === 'desktop' && (
             <span className="mt-2.5 self-start h-11 px-5 rounded-xl bg-amber-400 group-hover:bg-amber-300 text-slate-950 text-[15px] font-black flex items-center gap-1.5 transition">
-              입장하기 <ChevronRight className="w-4 h-4" />
+              입장하기 <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </span>
           )}
         </span>
@@ -476,7 +477,7 @@ export const Lobby: React.FC<LobbyProps> = ({
     return (
       <button
         onClick={openMultiplayer}
-        className={`group relative overflow-hidden ${s.box} border-2 border-violet-400 shadow-[0_0_28px_rgba(139,92,246,0.3)] hover:shadow-[0_0_40px_rgba(139,92,246,0.5)] flex flex-col justify-between text-left cursor-pointer transition active:scale-[0.98]`}
+        className={`group relative overflow-hidden ${s.box} border-2 border-violet-400 shadow-[0_0_28px_rgba(139,92,246,0.3)] hover:shadow-[0_0_40px_rgba(139,92,246,0.5)] hover:-translate-y-0.5 flex flex-col justify-between text-left cursor-pointer transition active:scale-[0.98]`}
       >
         <span
           className="absolute inset-0 bg-cover transition-transform duration-700 group-hover:scale-105"
@@ -498,7 +499,7 @@ export const Lobby: React.FC<LobbyProps> = ({
           <span className={`text-violet-100 ${s.sub}`}>{variant === 'desktop' ? '친구와 실시간 1:1. 방을 만들거나 목록에서 입장합니다.' : '친구와 실시간 1:1'}</span>
           {variant === 'desktop' && (
             <span className="mt-2.5 self-start h-11 px-5 rounded-xl bg-violet-400 group-hover:bg-violet-300 text-[#160f2c] text-[15px] font-black flex items-center gap-1.5 transition">
-              방 만들기 · 참가 <ChevronRight className="w-4 h-4" />
+              방 만들기 · 참가 <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
             </span>
           )}
         </span>
@@ -620,158 +621,26 @@ export const Lobby: React.FC<LobbyProps> = ({
           zoom: typeof window !== 'undefined' && window.innerWidth >= 1024 && layout.uiScale !== 1 ? layout.uiScale : undefined,
         }}
       >
-        {/* 히어로 로고 + 우측 공식 X 계정 카드 (가로 모바일에서는 왼쪽 열로 이동) */}
-        <div className="short:hidden w-full grid grid-cols-1 lg:grid-cols-[minmax(280px,340px)_minmax(0,1fr)_minmax(280px,340px)] items-center gap-3 lg:gap-4">
-          <div className="hidden lg:block" aria-hidden="true" />
+        {/* 히어로 로고 (대칭 중앙 정렬 + 다크 헤일로) */}
+        <div className="short:hidden w-full flex justify-center pt-1 pb-1">
           <div
             onWheel={handleLogoWheel}
-            className={`text-center flex flex-col items-center select-none ${
+            className={`relative text-center flex flex-col items-center select-none ${
               isEditingLayout ? 'ring-2 ring-amber-400/60 ring-dashed rounded-2xl p-2 cursor-ns-resize' : ''
             }`}
             style={{ transform: layout.logoScale !== 1 ? `scale(${layout.logoScale})` : undefined, transformOrigin: 'top center' }}
             title={isEditingLayout ? '마우스 휠로 로고 크기 조절' : undefined}
           >
+            <div className="pointer-events-none absolute inset-0 -mx-12 -my-3 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(6,10,20,0.74)_0%,rgba(6,10,20,0.32)_52%,transparent_76%)]" aria-hidden="true" />
             <img
               src="/images/logo-battle-trans.webp"
               alt="명조 배틀"
-              className="h-20 sm:h-24 lg:h-[104px] 2xl:h-[120px] lg:[@media(max-height:760px)]:h-[86px] w-auto max-w-[80vw] object-contain drop-shadow-[0_0_30px_rgba(255,255,255,0.3)]"
+              className="relative h-20 sm:h-24 lg:h-[104px] 2xl:h-[120px] lg:[@media(max-height:760px)]:h-[86px] w-auto max-w-[80vw] object-contain drop-shadow-[0_0_30px_rgba(255,255,255,0.3)]"
             />
-            <span className="mt-1 text-[10px] sm:text-xs font-black tracking-[0.3em] text-white uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
+            <span className="relative mt-1 text-[10px] sm:text-xs font-black tracking-[0.3em] text-white uppercase drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)]">
               FAN MADE ONLINE BATTLE SIMULATOR
             </span>
           </div>
-
-          <a
-            href={xFeedPost.url || 'https://x.com/ucp_cardgame'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hidden md:flex flex-col gap-1.5 w-full max-w-[360px] lg:max-w-none mx-auto rounded-[18px] border border-white/12 hover:border-sky-400/50 bg-[#0c111d]/90 hover:bg-[#11192a]/95 backdrop-blur-xl px-4 py-3 text-left transition group select-none"
-            title={`${xFeedPost.authorName} (@${xFeedPost.handle}) 최신 게시글 보기`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-7 h-7 rounded-lg bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0 text-white group-hover:border-sky-400/40 transition">
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current" aria-hidden="true">
-                    <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-                  </svg>
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[13px] font-black text-white group-hover:text-sky-200 truncate">
-                      {xFeedPost.authorName}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-sky-400/15 text-sky-300 text-[10px] font-black shrink-0">
-                      최신글
-                    </span>
-                  </div>
-                  <span className="block text-[11px] text-slate-400 truncate">
-                    @{xFeedPost.handle}
-                    {xFeedPost.createdAt
-                      ? ` · ${new Date(xFeedPost.createdAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}`
-                      : ''}
-                  </span>
-                </div>
-              </div>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-300 shrink-0 transition" />
-            </div>
-            <div className="flex items-start justify-between gap-2.5">
-              <p className="flex-1 min-w-0 text-[12px] text-slate-200/90 leading-snug line-clamp-3 whitespace-pre-wrap break-words">
-                {xFeedPost.text}
-              </p>
-              {(xFeedPost.videoUrl || xFeedPost.mediaUrl) && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setIsXMediaModalOpen(true);
-                  }}
-                  className="w-24 h-16 sm:w-28 sm:h-[72px] rounded-lg overflow-hidden border border-white/15 hover:border-sky-400/70 shrink-0 bg-slate-950 relative group/media cursor-pointer transition"
-                  title={xFeedPost.mediaType === 'video' ? '영상 크게 보기 (소리 포함)' : '이미지 크게 보기'}
-                >
-                  {xFeedPost.mediaType === 'video' && xFeedPost.videoUrl ? (
-                    <>
-                      <video
-                        src={xFeedPost.videoUrl}
-                        poster={xFeedPost.mediaUrl}
-                        muted
-                        loop
-                        playsInline
-                        autoPlay
-                        className="w-full h-full object-cover"
-                      />
-                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-black tracking-wide flex items-center gap-0.5">
-                        ▶ VIDEO
-                      </span>
-                    </>
-                  ) : (
-                    xFeedPost.mediaUrl && (
-                      <>
-                        <img
-                          src={xFeedPost.mediaUrl}
-                          alt="X 게시글 첨부 이미지"
-                          loading="lazy"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                          className="w-full h-full object-cover transition-transform duration-300 group-hover/media:scale-105"
-                        />
-                        {(xFeedPost.mediaUrls?.length || 0) > 1 && (
-                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black">
-                            +{(xFeedPost.mediaUrls?.length || 1) - 1}
-                          </span>
-                        )}
-                      </>
-                    )
-                  )}
-                </button>
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-sky-300/80 group-hover:text-sky-300">
-              <span className="truncate">
-                {xFeedPost.id ? `x.com/${xFeedPost.handle}/status/${xFeedPost.id}` : `x.com/${xFeedPost.handle}`}
-              </span>
-              <span className="flex items-center gap-2 shrink-0">
-                {getAdminKey() && (
-                  <button
-                    type="button"
-                    onClick={async (e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const inputUrl = window.prompt('새 X 게시글 주소(URL)를 입력하세요:', xFeedPost.url);
-                      if (!inputUrl || !inputUrl.trim()) return;
-                      try {
-                        const res = await fetch('/api/x-feed', {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            'X-Admin-Key': getAdminKey(),
-                          },
-                          body: JSON.stringify({ url: inputUrl.trim(), isPinned: true }),
-                        });
-                        const data = await res.json();
-                        if (data?.ok && data?.post) {
-                          setXFeedPost(data.post);
-                          try {
-                            localStorage.setItem(LOBBY_X_FEED_CACHE_KEY, JSON.stringify(data.post));
-                          } catch {}
-                        } else {
-                          window.alert(data?.error || 'X 게시글 갱신에 실패했습니다.');
-                        }
-                      } catch {
-                        window.alert('네트워크 오류로 X 게시글을 갱신하지 못했습니다.');
-                      }
-                    }}
-                    className="px-1.5 py-0.5 rounded bg-amber-400/20 hover:bg-amber-400/35 text-amber-300 border border-amber-400/40 text-[10px] font-black cursor-pointer"
-                    title="관리자: 새 X 게시글 URL로 즉시 교체"
-                  >
-                    URL 변경
-                  </button>
-                )}
-                <span>X에서 보기 →</span>
-              </span>
-            </div>
-          </a>
         </div>
 
         {/* ===================== 모바일 세로 ===================== */}
@@ -921,55 +790,211 @@ export const Lobby: React.FC<LobbyProps> = ({
             {renderSingleCard('desktop')}
             {renderMultiCard('desktop')}
 
-            {/* 공지 패널: 공지가 없으면 최근 업데이트로 채움 */}
-            <section className="col-span-2 lg:col-span-1 rounded-[18px] border border-white/12 bg-[#0c111d]/90 backdrop-blur-xl p-5 flex flex-col gap-3 min-h-[180px] lg:h-[320px] 2xl:h-[380px] lg:[@media(max-height:760px)]:h-[290px]">
-              <div className="flex items-center justify-between">
-                <span className="text-[15px] font-black text-amber-300">공지사항</span>
-                <button onClick={() => onOpenBoard && onOpenBoard()} className="text-xs text-slate-400 hover:text-amber-200 flex items-center gap-0.5 cursor-pointer">
-                  자유게시판 <ChevronRight className="w-3 h-3" />
-                </button>
-              </div>
-              {latestNotice ? (
-                <button onClick={openNotice} className="flex-1 min-h-0 flex flex-col gap-2 text-left cursor-pointer group">
-                  <span className="text-base font-black text-white group-hover:text-amber-200 line-clamp-2 leading-snug">{latestNotice.title}</span>
-                  <span className="text-[11px] text-slate-400">
-                    {latestNotice.contact || '운영진'} · {new Date(latestNotice.createdAt).toLocaleDateString('ko-KR')}
-                    {(latestNotice.commentCount || 0) > 0 ? ` · 댓글 ${latestNotice.commentCount}` : ''}
-                  </span>
-                  <span
-                    className="text-[13px] text-slate-200/90 leading-relaxed line-clamp-6 whitespace-pre-wrap break-words"
-                    dangerouslySetInnerHTML={{ __html: sanitizeNotice(latestNotice.content || '') }}
-                  />
-                </button>
-              ) : (
-                <div className="flex-1 flex flex-col gap-3">
-                  <span className="text-xs text-slate-400">새 공지가 없어 최근 업데이트를 보여드려요.</span>
+            {/* 통합 우측 글래스 패널: 공지사항 / 공식 X 소식 */}
+            <section className="col-span-2 lg:col-span-1 rounded-[18px] border border-white/15 bg-slate-950/65 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] p-4 flex flex-col gap-3 min-h-[200px] lg:h-[296px] 2xl:h-[344px] lg:[@media(max-height:760px)]:h-[268px]">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                <div className="flex items-center gap-1 bg-slate-900/75 p-0.5 rounded-lg border border-white/10">
                   <button
-                    onClick={openPatchNotes}
-                    className="rounded-xl border border-amber-400/35 bg-amber-400/[0.06] hover:bg-amber-400/[0.12] p-3.5 flex flex-col gap-1.5 text-left cursor-pointer transition"
+                    type="button"
+                    onClick={() => setRightPanelTab('notice')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-black transition cursor-pointer ${
+                      rightPanelTab === 'notice'
+                        ? 'bg-amber-400/20 text-amber-200 border border-amber-400/40'
+                        : 'text-slate-400 hover:text-white border border-transparent'
+                    }`}
                   >
-                    <span className="text-[11px] font-black tracking-wider text-amber-400">PATCH NOTE · {CURRENT_GAME_VERSION}</span>
-                    <span className="text-sm font-black text-white">최신 업데이트 내용 보기</span>
+                    공지사항
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setRightPanelTab('x')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-black flex items-center gap-1.5 transition cursor-pointer ${
+                      rightPanelTab === 'x'
+                        ? 'bg-sky-400/20 text-sky-200 border border-sky-400/40'
+                        : 'text-slate-400 hover:text-white border border-transparent'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+                    𝕏 공식 소식
+                  </button>
+                </div>
+
+                {rightPanelTab === 'notice' ? (
+                  <button
+                    type="button"
+                    onClick={() => onOpenBoard && onOpenBoard()}
+                    className="text-xs text-slate-400 hover:text-amber-200 flex items-center gap-0.5 cursor-pointer shrink-0 transition"
+                  >
+                    자유게시판 <ChevronRight className="w-3 h-3" />
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {getAdminKey() && (
+                      <button
+                        type="button"
+                        onClick={async (e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          const inputUrl = window.prompt('새 X 게시글 주소(URL)를 입력하세요:', xFeedPost.url);
+                          if (!inputUrl || !inputUrl.trim()) return;
+                          try {
+                            const res = await fetch('/api/x-feed', {
+                              method: 'POST',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                'X-Admin-Key': getAdminKey(),
+                              },
+                              body: JSON.stringify({ url: inputUrl.trim(), isPinned: true }),
+                            });
+                            const data = await res.json();
+                            if (data?.ok && data?.post) {
+                              setXFeedPost(data.post);
+                              try {
+                                localStorage.setItem(LOBBY_X_FEED_CACHE_KEY, JSON.stringify(data.post));
+                              } catch {}
+                            } else {
+                              window.alert(data?.error || 'X 게시글 갱신에 실패했습니다.');
+                            }
+                          } catch {
+                            window.alert('네트워크 오류로 X 게시글을 갱신하지 못했습니다.');
+                          }
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-amber-400/20 hover:bg-amber-400/35 text-amber-300 border border-amber-400/40 text-[10px] font-black cursor-pointer"
+                        title="관리자: 새 X 게시글 URL로 즉시 교체"
+                      >
+                        URL 변경
+                      </button>
+                    )}
+                    <a
+                      href={xFeedPost.url || 'https://x.com/ucp_cardgame'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-sky-300/85 hover:text-sky-200 flex items-center gap-1 cursor-pointer transition"
+                    >
+                      X에서 보기 <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {rightPanelTab === 'notice' ? (
+                latestNotice ? (
+                  <button onClick={openNotice} className="flex-1 min-h-0 flex flex-col gap-2 text-left cursor-pointer group overflow-hidden">
+                    <span className="text-base font-black text-white group-hover:text-amber-200 line-clamp-2 leading-snug">{latestNotice.title}</span>
+                    <span className="text-[11px] text-slate-400">
+                      {latestNotice.contact || '운영진'} · {new Date(latestNotice.createdAt).toLocaleDateString('ko-KR')}
+                      {(latestNotice.commentCount || 0) > 0 ? ` · 댓글 ${latestNotice.commentCount}` : ''}
+                    </span>
+                    <span
+                      className="text-[13px] text-slate-200/90 leading-relaxed line-clamp-6 whitespace-pre-wrap break-words"
+                      dangerouslySetInnerHTML={{ __html: sanitizeNotice(latestNotice.content || '') }}
+                    />
+                  </button>
+                ) : (
+                  <div className="flex-1 flex flex-col gap-3">
+                    <span className="text-xs text-slate-400">새 공지가 없어 최근 업데이트를 보여드려요.</span>
+                    <button
+                      onClick={openPatchNotes}
+                      className="rounded-xl border border-amber-400/35 bg-amber-400/[0.06] hover:bg-amber-400/[0.12] p-3.5 flex flex-col gap-1.5 text-left cursor-pointer transition"
+                    >
+                      <span className="text-[11px] font-black tracking-wider text-amber-400">PATCH NOTE · {CURRENT_GAME_VERSION}</span>
+                      <span className="text-sm font-black text-white">최신 업데이트 내용 보기</span>
+                    </button>
+                  </div>
+                )
+              ) : (
+                <div className="flex-1 min-h-0 flex flex-col gap-2.5 overflow-hidden">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-white/[0.08] border border-white/15 flex items-center justify-center shrink-0 text-white">
+                      <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current" aria-hidden="true">
+                        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[13px] font-black text-white truncate">
+                          {xFeedPost.authorName}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-sky-400/15 text-sky-300 text-[10px] font-black shrink-0">
+                          최신글
+                        </span>
+                      </div>
+                      <span className="block text-[11px] text-slate-400 truncate">
+                        @{xFeedPost.handle}
+                        {xFeedPost.createdAt
+                          ? ` · ${new Date(xFeedPost.createdAt).toLocaleDateString('ko-KR', { month: 'numeric', day: 'numeric' })}`
+                          : ''}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[12.5px] text-slate-200/90 leading-relaxed line-clamp-4 whitespace-pre-wrap break-words">
+                    {xFeedPost.text}
+                  </p>
+
+                  {(xFeedPost.videoUrl || xFeedPost.mediaUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => setIsXMediaModalOpen(true)}
+                      className="mt-auto w-full h-24 rounded-xl overflow-hidden border border-white/15 hover:border-sky-400/60 bg-slate-950 relative group/media cursor-pointer transition shrink-0"
+                      title={xFeedPost.mediaType === 'video' ? '영상 크게 보기 (소리 포함)' : '이미지 크게 보기'}
+                    >
+                      {xFeedPost.mediaType === 'video' && xFeedPost.videoUrl ? (
+                        <>
+                          <video
+                            src={xFeedPost.videoUrl}
+                            poster={xFeedPost.mediaUrl}
+                            muted
+                            loop
+                            playsInline
+                            autoPlay
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[9px] font-black tracking-wide flex items-center gap-0.5">
+                            ▶ VIDEO
+                          </span>
+                        </>
+                      ) : (
+                        xFeedPost.mediaUrl && (
+                          <>
+                            <img
+                              src={xFeedPost.mediaUrl}
+                              alt="X 게시글 첨부 이미지"
+                              loading="lazy"
+                              onError={(e) => {
+                                e.currentTarget.style.display = 'none';
+                              }}
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover/media:scale-105"
+                            />
+                            {(xFeedPost.mediaUrls?.length || 0) > 1 && (
+                              <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-white text-[10px] font-black">
+                                +{(xFeedPost.mediaUrls?.length || 1) - 1}
+                              </span>
+                            )}
+                          </>
+                        )
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
             </section>
           </div>
 
-          <nav aria-label="메뉴" className="grid grid-cols-4 lg:grid-cols-8 gap-3">
+          <nav aria-label="메뉴" className="rounded-2xl border border-white/15 bg-slate-950/65 backdrop-blur-xl p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.45)] grid grid-cols-4 lg:grid-cols-8 gap-1.5">
             {menuItems.map((m) => (
               <button
                 key={m.key}
                 onClick={m.onClick}
-                className="relative h-[92px] rounded-2xl border border-amber-400/25 hover:border-amber-400/70 bg-[#0c111d]/86 hover:bg-[#1f170c]/92 flex flex-col items-center justify-center gap-2 cursor-pointer transition"
+                className="group relative h-[68px] rounded-xl border border-transparent hover:border-amber-400/45 bg-white/[0.03] hover:bg-amber-400/12 flex flex-col items-center justify-center gap-1 cursor-pointer transition"
               >
                 {m.badge && (
-                  <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black">NEW</span>
+                  <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black">NEW</span>
                 )}
                 <img
                   src={m.icon}
                   alt=""
-                  className="w-[38px] h-[38px] object-contain"
+                  className="w-[30px] h-[30px] object-contain group-hover:scale-105 transition-transform"
                   onError={
                     m.fallbackIcon
                       ? (e) => {
@@ -982,19 +1007,19 @@ export const Lobby: React.FC<LobbyProps> = ({
                       : undefined
                   }
                 />
-                <span className="text-[13px] font-bold text-slate-100">{m.label}</span>
+                <span className="text-[12px] font-bold text-slate-100 group-hover:text-amber-200 transition">{m.label}</span>
               </button>
             ))}
           </nav>
         </div>
       </main>
 
-      <footer className="relative z-20 mt-auto shrink-0 short:hidden h-10 sm:h-11 px-4 sm:px-8 border-t border-white/[0.06] bg-[#090b11]/80 flex items-center justify-between gap-3 text-[11px] sm:text-xs text-slate-400">
+      <footer className="relative z-20 mt-auto shrink-0 short:hidden h-10 sm:h-11 px-4 sm:px-8 border-t border-white/[0.08] bg-[#090b11]/65 backdrop-blur-md flex items-center justify-between gap-3 text-[11px] sm:text-xs text-slate-400">
         {renderStatsLine('')}
         <div className="flex items-center gap-2 min-w-0">
           <span className="hidden lg:inline truncate">Wuthering Waves: Battle TCG Simulator · 공식 카드 197종 ·</span>
           <button onClick={openPatchNotes} className="text-amber-400 hover:text-amber-300 font-bold cursor-pointer shrink-0">
-            BETA 3.0 패치노트
+            V4.0 패치노트
           </button>
         </div>
       </footer>
