@@ -105,14 +105,22 @@ const DEFAULT_HANDLE = 'ucp_cardgame';
 const CACHE_TTL_MS = 20 * 60 * 1000; // 20분 캐시 (X syndication 레이트리밋 방지)
 
 const FALLBACK_POST: XFeedPost = {
-  id: '2124783550511915192',
+  id: '2136379579766096296',
   handle: DEFAULT_HANDLE,
   authorName: '【공식】UCP 카드 게임',
-  text: '『명조: 배틀』 제1탄 굿즈 상품이 곧 출시됩니다!\n\n각 상품은 온라인과 전국 취급 매장에서 판매될 예정입니다.\nhttps://www.daewonshop.com/category/1292949',
-  url: `https://x.com/${DEFAULT_HANDLE}/status/2124783550511915192`,
-  createdAt: '2026-11-23T08:34:09.000Z',
-  mediaUrl: 'https://pbs.twimg.com/media/HXy-H65bgAATGkR.jpg?name=small',
+  text: '방랑자 여러분,\n『명조: 배틀』 부스터 팩 제2탄의 상품 정보를 오늘 공개합니다!\n\n#명조 #명조배틀 #명조TCG #TCG #카드게임',
+  url: `https://x.com/${DEFAULT_HANDLE}/status/2136379579766096296`,
+  createdAt: '2026-12-25T08:32:38.000Z',
+  mediaType: 'photo',
+  mediaUrl: 'https://pbs.twimg.com/media/HaXx0s7a4AAYo1u.jpg?name=medium',
+  mediaUrls: ['https://pbs.twimg.com/media/HaXx0s7a4AAYo1u.jpg?name=orig'],
 };
+
+const FX_USER_AGENT = 'WutheringTCG/1.0 (+https://wuthering-tcg.xyz)';
+
+function computeSyndicationToken(id: string): string {
+  return ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+}
 
 /** 단건 트윗 ID로 fxtwitter / syndication tweet-result 조회 (관리자 URL 등록·갱신용) */
 export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): Promise<XFeedPost | null> {
@@ -121,8 +129,11 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
 
   try {
     const r = await fetch(`https://api.fxtwitter.com/${encodeURIComponent(handle)}/status/${cleanId}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(4000),
+      headers: {
+        'User-Agent': FX_USER_AGENT,
+        Accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(7000),
     });
     if (r.ok) {
       const data = (await r.json()) as {
@@ -183,9 +194,10 @@ export async function fetchTweetById(tweetId: string, handle = DEFAULT_HANDLE): 
   }
 
   try {
-    const r = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${cleanId}&token=1`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(4000),
+    const token = computeSyndicationToken(cleanId);
+    const r = await fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${cleanId}&lang=ko&token=${token}`, {
+      headers: { 'User-Agent': FX_USER_AGENT, Accept: 'application/json' },
+      signal: AbortSignal.timeout(5000),
     });
     if (r.ok) {
       const tw = (await r.json()) as {
@@ -358,17 +370,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const urlMatch = typeof body.url === 'string' ? body.url.match(/\/status\/(\d+)/) : null;
       const targetId = (typeof body.id === 'string' && body.id.trim()) || urlMatch?.[1] || '';
       const fetched = targetId ? await fetchTweetById(targetId, handle) : null;
+      const bodyMediaUrls = Array.isArray(body.mediaUrls)
+        ? body.mediaUrls.filter((u): u is string => typeof u === 'string' && /^https:\/\//.test(u))
+        : undefined;
+      const bodyMediaUrl = typeof body.mediaUrl === 'string' && /^https:\/\//.test(body.mediaUrl) ? body.mediaUrl : undefined;
+      const bodyVideoUrl = typeof body.videoUrl === 'string' && /^https:\/\//.test(body.videoUrl) ? body.videoUrl : undefined;
+      const bodyMediaType = body.mediaType === 'video' || body.mediaType === 'photo' ? body.mediaType : undefined;
       const post: XFeedPost = fetched
         ? { ...fetched, isPinned: body.isPinned ?? true }
         : {
             id: targetId,
             handle,
             authorName: typeof body.authorName === 'string' && body.authorName.trim() ? body.authorName.trim() : FALLBACK_POST.authorName,
-            text: typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 400) : FALLBACK_POST.text,
-            url: typeof body.url === 'string' && /^https:\/\/(x|twitter)\.com\//.test(body.url.trim())
-              ? body.url.trim()
-              : `https://x.com/${handle}`,
+            text: typeof body.text === 'string' && body.text.trim() ? body.text.trim().slice(0, 600) : FALLBACK_POST.text,
+            url: targetId
+              ? `https://x.com/${handle}/status/${targetId}`
+              : typeof body.url === 'string' && /^https:\/\/(x|twitter)\.com\//.test(body.url.trim())
+                ? body.url.trim()
+                : `https://x.com/${handle}`,
             createdAt: typeof body.createdAt === 'string' && body.createdAt ? body.createdAt : new Date().toISOString(),
+            ...(bodyMediaUrl ? { mediaUrl: bodyMediaUrl } : {}),
+            ...(bodyMediaUrls && bodyMediaUrls.length > 0 ? { mediaUrls: bodyMediaUrls } : {}),
+            ...(bodyMediaType ? { mediaType: bodyMediaType } : {}),
+            ...(bodyVideoUrl ? { videoUrl: bodyVideoUrl } : {}),
             isPinned: Boolean(body.isPinned),
           };
       if (env.DB) {
@@ -401,10 +425,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         cachedPost = JSON.parse(row.post_json) as XFeedPost;
         cacheAgeMs = Date.now() - Date.parse(row.fetched_at || '');
         if (cachedPost.isPinned && cachedPost.id && !cachedPost.mediaUrl && !cachedPost.videoUrl) {
-          const backfilled = await fetchTweetById(cachedPost.id, handle);
+          const backfilled =
+            (await fetchTweetById(cachedPost.id, handle)) ||
+            (cachedPost.id === FALLBACK_POST.id ? FALLBACK_POST : null);
           if (backfilled && (backfilled.mediaUrl || backfilled.videoUrl)) {
             cachedPost = {
               ...cachedPost,
+              authorName: backfilled.authorName || cachedPost.authorName,
+              text: backfilled.text || cachedPost.text,
+              url: backfilled.url || cachedPost.url,
+              createdAt: backfilled.createdAt || cachedPost.createdAt,
               ...(backfilled.mediaUrl ? { mediaUrl: backfilled.mediaUrl } : {}),
               ...(backfilled.mediaUrls ? { mediaUrls: backfilled.mediaUrls } : {}),
               ...(backfilled.mediaType ? { mediaType: backfilled.mediaType } : {}),

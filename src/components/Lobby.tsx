@@ -65,15 +65,17 @@ interface LobbyXFeedPost {
 }
 
 const LOBBY_NOTICE_CACHE_KEY = 'wuthering_lobby_notice_cache_v1';
-const LOBBY_X_FEED_CACHE_KEY = 'wuthering_x_feed_cache_v5';
+const LOBBY_X_FEED_CACHE_KEY = 'wuthering_x_feed_cache_v6';
 const DEFAULT_X_FEED_POST: LobbyXFeedPost = {
-  id: '2124783550511915192',
+  id: '2136379579766096296',
   handle: 'ucp_cardgame',
   authorName: '【공식】UCP 카드 게임',
-  text: '『명조: 배틀』 제1탄 굿즈 상품이 곧 출시됩니다!\n\n각 상품은 온라인과 전국 취급 매장에서 판매될 예정입니다.',
-  url: 'https://x.com/ucp_cardgame/status/2124783550511915192',
-  createdAt: '2026-11-23T08:34:09.000Z',
-  mediaUrl: 'https://pbs.twimg.com/media/HXy-H65bgAATGkR.jpg?name=small',
+  text: '방랑자 여러분,\n『명조: 배틀』 부스터 팩 제2탄의 상품 정보를 오늘 공개합니다!\n\n#명조 #명조배틀 #명조TCG #TCG #카드게임',
+  url: 'https://x.com/ucp_cardgame/status/2136379579766096296',
+  createdAt: '2026-12-25T08:32:38.000Z',
+  mediaType: 'photo',
+  mediaUrl: 'https://pbs.twimg.com/media/HaXx0s7a4AAYo1u.jpg?name=medium',
+  mediaUrls: ['https://pbs.twimg.com/media/HaXx0s7a4AAYo1u.jpg?name=orig'],
 };
 // [로비 개편 2026-11] 튜토리얼을 한 번 시작하거나 안내를 닫았는지
 const TUTORIAL_SEEN_KEY = 'wtcg_tutorial_seen';
@@ -842,6 +844,43 @@ export const Lobby: React.FC<LobbyProps> = ({
                           e.stopPropagation();
                           const inputUrl = window.prompt('새 X 게시글 주소(URL)를 입력하세요:', xFeedPost.url);
                           if (!inputUrl || !inputUrl.trim()) return;
+                          const trimmedUrl = inputUrl.trim();
+                          const statusMatch = trimmedUrl.match(/\/status\/(\d+)/);
+                          const handleMatch = trimmedUrl.match(/(?:x|twitter)\.com\/([A-Za-z0-9_]+)\/status\//);
+                          let clientPayload: Record<string, unknown> = { url: trimmedUrl, isPinned: true };
+                          if (statusMatch?.[1]) {
+                            const targetHandle = handleMatch?.[1] || 'ucp_cardgame';
+                            try {
+                              const fxRes = await fetch(`https://api.fxtwitter.com/${encodeURIComponent(targetHandle)}/status/${statusMatch[1]}`);
+                              if (fxRes.ok) {
+                                const fxData = await fxRes.json();
+                                const tw = fxData?.tweet;
+                                if (tw?.text) {
+                                  const allMedia = Array.isArray(tw.media?.all) ? tw.media.all : [];
+                                  const vid = tw.media?.videos?.[0] || allMedia.find((m: any) => m?.type === 'video' || m?.type === 'gif');
+                                  const photos = (
+                                    tw.media?.photos?.length
+                                      ? tw.media.photos.map((p: any) => p?.url)
+                                      : allMedia.filter((m: any) => m?.type === 'photo').map((m: any) => m?.url)
+                                  ).filter((u: unknown): u is string => typeof u === 'string' && u.length > 0);
+                                  clientPayload = {
+                                    ...clientPayload,
+                                    id: String(tw.id || statusMatch[1]),
+                                    authorName: tw.author?.name,
+                                    text: String(tw.text).trim(),
+                                    createdAt: tw.created_at ? new Date(tw.created_at).toISOString() : undefined,
+                                    ...(vid?.url
+                                      ? { mediaType: 'video', videoUrl: vid.url, mediaUrl: vid.thumbnail_url || photos[0] }
+                                      : photos.length > 0
+                                        ? { mediaType: 'photo', mediaUrl: photos[0], mediaUrls: photos }
+                                        : {}),
+                                  };
+                                }
+                              }
+                            } catch {
+                              // 브라우저 직접 조회 실패 시 서버 fetchTweetById에 위임
+                            }
+                          }
                           try {
                             const res = await fetch('/api/x-feed', {
                               method: 'POST',
@@ -849,7 +888,7 @@ export const Lobby: React.FC<LobbyProps> = ({
                                 'Content-Type': 'application/json',
                                 'X-Admin-Key': getAdminKey(),
                               },
-                              body: JSON.stringify({ url: inputUrl.trim(), isPinned: true }),
+                              body: JSON.stringify(clientPayload),
                             });
                             const data = await res.json();
                             if (data?.ok && data?.post) {
