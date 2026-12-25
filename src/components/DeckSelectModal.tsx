@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Swords, Bot, Users, Shuffle, Crown, Check, Layers, ArrowLeft, ShieldAlert } from 'lucide-react';
+import { X, Swords, Bot, Users, Shuffle, Crown, Check, Layers, ArrowLeft, ShieldAlert, Shield, Sparkles, Flame } from 'lucide-react';
 import type { CustomDeckConfig, DeckPreset } from '../types/tcg';
 import type { AiLevel } from '../engine/aiPlayer';
 import { getDefaultPresets, presetToCustomDeck, getUserDecks, customDeckToPreset } from '../utils/deckCode';
@@ -19,7 +19,7 @@ const LAST_MY_KEY = 'wuthering_last_my_deck_preset';
 const LAST_OPP_KEY = 'wuthering_last_opp_deck_preset';
 const RANDOM_ID = '__RANDOM__';
 
-export type DeckCategoryTab = 'USER' | 'OFFICIAL' | 'SHARED' | 'ALL';
+export type DeckCategoryTab = 'USER' | 'STARTER' | 'TOURNAMENT' | 'SHARED' | 'ALL';
 
 interface CategoryItem {
   id: DeckCategoryTab;
@@ -28,8 +28,9 @@ interface CategoryItem {
 }
 
 const CATEGORY_TABS: CategoryItem[] = [
-  { id: 'USER', label: '보유 덱', badgeLabel: '보유' },
-  { id: 'OFFICIAL', label: '공식', badgeLabel: '공식' },
+  { id: 'USER', label: '나의 덱', badgeLabel: '나의 덱' },
+  { id: 'STARTER', label: '스타터팩', badgeLabel: '스타터' },
+  { id: 'TOURNAMENT', label: '우승덱', badgeLabel: '우승덱' },
   { id: 'SHARED', label: '공유 덱', badgeLabel: '공유' },
   { id: 'ALL', label: '전체', badgeLabel: '전체' },
 ];
@@ -40,6 +41,14 @@ function isUserPreset(preset: DeckPreset): boolean {
 
 function isOfficialPreset(preset: DeckPreset): boolean {
   return Boolean(preset.isOfficial) || preset.id.startsWith('preset-official-');
+}
+
+function isTournamentPreset(preset: DeckPreset): boolean {
+  return preset.id.startsWith('preset-official-champ-');
+}
+
+function isStarterPreset(preset: DeckPreset): boolean {
+  return isOfficialPreset(preset) && !isTournamentPreset(preset);
 }
 
 function isSharedPreset(preset: DeckPreset): boolean {
@@ -62,22 +71,24 @@ const DeckColumn: React.FC<{
   const counts = useMemo(() => {
     return {
       USER: presets.filter(isUserPreset).length,
-      OFFICIAL: presets.filter(isOfficialPreset).length,
+      STARTER: presets.filter(isStarterPreset).length,
+      TOURNAMENT: presets.filter(isTournamentPreset).length,
       SHARED: presets.filter(isSharedPreset).length,
       ALL: presets.length,
     };
   }, [presets]);
 
-  // 보유 덱이 없는데 기본값이 USER인 경우 자동으로 공식 스타터로 fallback
+  // 나의 덱이 없는데 기본값이 USER인 경우 자동으로 우승덱(없으면 스타터팩)으로 fallback
   useEffect(() => {
     if (activeCategory === 'USER' && counts.USER === 0 && counts.ALL > 0) {
-      setActiveCategory('OFFICIAL');
+      setActiveCategory(counts.TOURNAMENT > 0 ? 'TOURNAMENT' : 'STARTER');
     }
   }, [counts, activeCategory]);
 
   const filteredPresets = useMemo(() => {
     if (activeCategory === 'USER') return presets.filter(isUserPreset);
-    if (activeCategory === 'OFFICIAL') return presets.filter(isOfficialPreset);
+    if (activeCategory === 'STARTER') return presets.filter(isStarterPreset);
+    if (activeCategory === 'TOURNAMENT') return presets.filter(isTournamentPreset);
     if (activeCategory === 'SHARED') return presets.filter(isSharedPreset);
     return presets;
   }, [presets, activeCategory]);
@@ -106,7 +117,7 @@ const DeckColumn: React.FC<{
           </span>
         </div>
 
-        {/* 카테고리 탭 (보유 덱 | 공식 | 공유 덱 | 전체) */}
+        {/* 카테고리 탭 (나의 덱 | 스타터팩 | 우승덱 | 공유 덱 | 전체) */}
         <div className="mt-0 md:mt-3 flex items-center gap-1 sm:gap-1.5 overflow-x-auto pb-0.5 scrollbar-none">
           {CATEGORY_TABS.map((tab) => {
             const count = counts[tab.id];
@@ -165,7 +176,7 @@ const DeckColumn: React.FC<{
             </div>
             {activeCategory === 'USER' ? (
               <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
-                덱 빌더에서 나만의 커스텀 덱을 저장하면 이곳에 표시됩니다. 상단 '공식' 또는 '공유 덱' 탭을 선택해보세요!
+                덱 빌더에서 나만의 커스텀 덱을 저장하면 이곳에 표시됩니다. 상단 '스타터팩', '우승덱' 또는 '공유 덱' 탭을 선택해보세요!
               </p>
             ) : (
               <button
@@ -185,7 +196,8 @@ const DeckColumn: React.FC<{
             const valid = deck.actionCards.length >= 40;
             const selected = selectedId === preset.id;
             const isUser = isUserPreset(preset);
-            const isOff = isOfficialPreset(preset);
+            const isTournament = isTournamentPreset(preset);
+            const isStarter = isStarterPreset(preset);
 
             return (
               <button
@@ -203,15 +215,19 @@ const DeckColumn: React.FC<{
                       className={`shrink-0 text-[10px] sm:text-xs font-black px-1.5 sm:px-2 py-0.2 sm:py-0.5 rounded-md ${
                         isUser
                           ? 'bg-amber-500/25 text-amber-300 border border-amber-500/50'
-                          : isOff
-                          ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                          : isTournament
+                          ? 'bg-yellow-400/20 text-yellow-200 border border-yellow-400/50'
+                          : isStarter
+                          ? 'bg-sky-500/20 text-sky-300 border border-sky-400/40'
                           : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                       }`}
                     >
                       {isUser
-                        ? '보유'
-                        : isOff
-                        ? '공식'
+                        ? '나의 덱'
+                        : isTournament
+                        ? '우승덱'
+                        : isStarter
+                        ? '스타터'
                         : '공유'}
                     </span>
                     <span className="font-black text-sm sm:text-base text-white truncate">{preset.name}</span>
@@ -263,6 +279,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
   const [myId, setMyId] = useState('');
   const [oppId, setOppId] = useState('');
   const [mobileActiveSide, setMobileActiveSide] = useState<'MY' | 'OPP'>('MY');
+  const [showDifficultyPicker, setShowDifficultyPicker] = useState(false);
   const [selectedAiLevel, setSelectedAiLevel] = useState<AiLevel>(() => {
     try {
       const v = localStorage.getItem('wuthering_ai_level');
@@ -271,6 +288,10 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
       return 'SMART';
     }
   });
+
+  useEffect(() => {
+    setShowDifficultyPicker(false);
+  }, [isOpen, mode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -329,7 +350,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
 
   const canStart = presets.length > 0 && !!myId && !!oppId;
 
-  const handleStart = () => {
+  const launchMatch = (chosenLevel?: AiLevel) => {
     const myPreset = decksById.get(myId);
     if (!myPreset) return;
     localStorage.setItem(LAST_MY_KEY, myId);
@@ -339,12 +360,23 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
       oppId === RANDOM_ID ? presets[Math.floor(Math.random() * presets.length)] : decksById.get(oppId);
     if (!oppPreset) return;
     localStorage.setItem(LAST_OPP_KEY, oppId);
-    try {
-      localStorage.setItem('wuthering_ai_level', selectedAiLevel);
-    } catch {}
+    if (isAi && chosenLevel) {
+      try {
+        localStorage.setItem('wuthering_ai_level', chosenLevel);
+      } catch {}
+    }
     const oppDeck = presetToCustomDeck(oppPreset);
     preloadDeckCards([myDeck, oppDeck]); // 랜덤으로 정해진 상대 덱 포함, 확정 즉시
-    onConfirm(myDeck, oppDeck, isAi ? selectedAiLevel : undefined);
+    onConfirm(myDeck, oppDeck, isAi ? chosenLevel : undefined);
+  };
+
+  const handleStartButtonClick = () => {
+    if (!canStart) return;
+    if (isAi) {
+      setShowDifficultyPicker(true);
+    } else {
+      launchMatch(undefined);
+    }
   };
 
   return (
@@ -392,7 +424,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-400 mt-0.5 hidden xl:block">
-                상단 탭(보유 덱, 공식, 공유 덱)에서 원하는 덱을 자유롭게 선택하세요.
+                상단 탭(나의 덱, 스타터팩, 우승덱, 공유 덱)에서 원하는 덱을 자유롭게 선택하세요.
               </p>
             </div>
           </div>
@@ -426,35 +458,6 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
               </button>
             </div>
 
-            {/* AI 난이도 선택 토글 (AI 대전 전용) */}
-            {isAi && (
-              <div className="hidden lg:flex items-center gap-1 bg-[#090d1a] p-1 rounded-xl border border-amber-400/30">
-                <span className="text-[11px] font-black text-slate-400 px-2">AI 난이도</span>
-                {(
-                  [
-                    { lv: 'BASIC' as const, label: '입문', desc: '기초 연습' },
-                    { lv: 'SMART' as const, label: '숙련', desc: '정석 콤보' },
-                    { lv: 'MASTER' as const, label: '마스터 (수읽기)', desc: '실전 미래 탐색' },
-                  ]
-                ).map((opt) => (
-                  <button
-                    key={opt.lv}
-                    type="button"
-                    onClick={() => setSelectedAiLevel(opt.lv)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-black transition cursor-pointer ${
-                      selectedAiLevel === opt.lv
-                        ? opt.lv === 'MASTER'
-                          ? 'bg-gradient-to-r from-rose-500 via-amber-400 to-orange-500 text-slate-950 shadow-[0_0_14px_rgba(245,158,11,0.5)]'
-                          : 'bg-amber-400 text-slate-950 shadow'
-                        : 'text-slate-300 hover:bg-slate-800'
-                    }`}
-                    title={opt.desc}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
             <button
               onClick={onClose}
               className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition border border-slate-700/60"
@@ -465,7 +468,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
           </div>
         </header>
 
-        {/* 모바일/태블릿용 모드 전환 + AI 난이도 선택 바 (< lg) */}
+        {/* 모바일/태블릿용 모드 전환 바 (< lg) */}
         <div className="flex lg:hidden flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#0b1020] border-b border-slate-800 shrink-0 relative z-20">
           <div className="flex items-center gap-1 bg-[#090d1a] p-0.5 rounded-lg border border-slate-700/80">
             <button
@@ -487,32 +490,6 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
               1인 2역 연습
             </button>
           </div>
-
-          {isAi && (
-            <div className="flex items-center gap-1">
-              <span className="text-[11px] font-black text-amber-300 shrink-0 mr-0.5">AI</span>
-              {(
-                [
-                  { lv: 'BASIC' as const, label: '입문' },
-                  { lv: 'SMART' as const, label: '숙련' },
-                  { lv: 'MASTER' as const, label: '마스터' },
-                ]
-              ).map((opt) => (
-                <button
-                  key={opt.lv}
-                  type="button"
-                  onClick={() => setSelectedAiLevel(opt.lv)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black transition cursor-pointer ${
-                    selectedAiLevel === opt.lv
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-900 text-slate-300 border border-slate-700'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
 
         {/* 모바일 전용 1P / 2P(AI) 상단 매치업 선택 슬롯 바 (< md 전용) */}
@@ -623,7 +600,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
               presets={presets}
               selectedId={oppId}
               onSelect={setOppId}
-              defaultCategory="OFFICIAL"
+              defaultCategory="TOURNAMENT"
               allowRandom
             />
           </div>
@@ -652,7 +629,7 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
               취소
             </button>
             <button
-              onClick={handleStart}
+              onClick={handleStartButtonClick}
               disabled={!canStart}
               className="flex-2 sm:flex-none px-5 py-2 sm:px-7 sm:py-2.5 rounded-xl bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 hover:from-amber-400 hover:to-yellow-300 disabled:opacity-40 text-slate-950 text-xs sm:text-lg font-black flex items-center justify-center gap-1.5 sm:gap-2.5 shadow-xl shadow-amber-500/30 cursor-pointer transition transform hover:scale-[1.02] active:scale-[0.98]"
             >
@@ -661,6 +638,144 @@ export const DeckSelectModal: React.FC<DeckSelectModalProps> = ({ isOpen, mode, 
             </button>
           </div>
         </footer>
+
+        {/* AI 난이도 선택 오버레이 모달 */}
+        {showDifficultyPicker && isAi && (
+          <div
+            className="absolute inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 sm:p-6 animate-in fade-in duration-150"
+            onClick={() => setShowDifficultyPicker(false)}
+          >
+            <div
+              className="relative w-full max-w-3xl rounded-2xl bg-[#0d1224]/95 border-2 border-amber-400/70 shadow-[0_0_50px_rgba(245,158,11,0.3)] p-5 sm:p-7 flex flex-col gap-5"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 헤더 */}
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Bot className="w-5 h-5 sm:w-6 sm:h-6 text-amber-400 shrink-0" />
+                    <h4 className="font-black text-lg sm:text-2xl text-white">AI 난이도 선택</h4>
+                  </div>
+                  <div className="mt-1.5 text-xs sm:text-sm text-slate-300 font-bold truncate">
+                    <strong className="text-amber-300 font-black">{decksById.get(myId)?.name ?? '-'}</strong>{' '}
+                    <span className="text-slate-500 font-mono text-xs mx-1">VS</span>{' '}
+                    <strong className="text-indigo-300 font-black">
+                      {oppId === RANDOM_ID ? '랜덤 덱' : decksById.get(oppId)?.name ?? '-'}
+                    </strong>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowDifficultyPicker(false)}
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition border border-slate-700/60 shrink-0"
+                  title="닫기"
+                >
+                  <X className="w-4 h-4 sm:w-5 sm:h-5" />
+                </button>
+              </div>
+
+              {/* 3개 난이도 카드 */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
+                {(
+                  [
+                    {
+                      lv: 'BASIC' as const,
+                      title: '입문',
+                      subtitle: '규칙 연습 · 가벼운 대전',
+                      desc: '기본 규칙에 충실하게 플레이합니다. 덱 감각을 익히거나 가볍게 테스트할 때 추천합니다.',
+                      icon: Shield,
+                      cardClass:
+                        'border-emerald-500/40 bg-emerald-950/25 hover:border-emerald-400 hover:bg-emerald-950/45 hover:shadow-[0_0_24px_rgba(16,185,129,0.28)]',
+                      iconWrapClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+                      titleClass: 'text-emerald-300',
+                      subClass: 'text-emerald-200/80',
+                      badgeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/50',
+                      ringClass: 'ring-2 ring-emerald-400/60 border-emerald-400',
+                    },
+                    {
+                      lv: 'SMART' as const,
+                      title: '숙련',
+                      subtitle: '정석 운용 · 추천 기본값',
+                      desc: '상성 확률과 카드 효과 효율을 계산하고, 무리한 패 소모를 피하며 안정적인 콤보를 구사합니다.',
+                      icon: Sparkles,
+                      cardClass:
+                        'border-amber-500/45 bg-amber-950/25 hover:border-amber-400 hover:bg-amber-950/45 hover:shadow-[0_0_24px_rgba(245,158,11,0.3)]',
+                      iconWrapClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+                      titleClass: 'text-amber-300',
+                      subClass: 'text-amber-200/80',
+                      badgeClass: 'bg-amber-500/25 text-amber-200 border-amber-400/50',
+                      ringClass: 'ring-2 ring-amber-400/70 border-amber-400',
+                    },
+                    {
+                      lv: 'MASTER' as const,
+                      title: '마스터 (수읽기)',
+                      subtitle: '엔진 미래 탐색 · 최상위 난이도',
+                      desc: '실제 게임 엔진으로 미래 수를 시뮬레이션합니다. 킬각·리더 교체·연격 완전 탐색과 피니셔 보호까지 수행하는 진검승부 AI입니다.',
+                      icon: Flame,
+                      cardClass:
+                        'border-rose-500/50 bg-gradient-to-br from-rose-950/40 via-amber-950/30 to-orange-950/40 hover:border-amber-300 hover:shadow-[0_0_28px_rgba(244,63,94,0.35)]',
+                      iconWrapClass: 'bg-gradient-to-br from-rose-500/30 to-amber-500/30 text-amber-200 border-rose-400/50',
+                      titleClass: 'text-transparent bg-clip-text bg-gradient-to-r from-rose-300 via-amber-200 to-orange-300',
+                      subClass: 'text-rose-200/85',
+                      badgeClass: 'bg-gradient-to-r from-rose-500/30 to-amber-500/30 text-amber-100 border-rose-400/60',
+                      ringClass: 'ring-2 ring-rose-400/80 border-amber-300',
+                    },
+                  ]
+                ).map((opt) => {
+                  const Icon = opt.icon;
+                  const isPrevSelected = selectedAiLevel === opt.lv;
+                  return (
+                    <button
+                      key={opt.lv}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAiLevel(opt.lv);
+                        setShowDifficultyPicker(false);
+                        launchMatch(opt.lv);
+                      }}
+                      className={`group relative text-left p-4 sm:p-5 rounded-2xl border transition cursor-pointer flex flex-col gap-3 transform hover:-translate-y-0.5 active:scale-[0.98] ${opt.cardClass} ${
+                        isPrevSelected ? opt.ringClass : ''
+                      }`}
+                    >
+                      {isPrevSelected && (
+                        <span
+                          className={`absolute top-3 right-3 text-[10px] font-black px-2 py-0.5 rounded-full border ${opt.badgeClass}`}
+                        >
+                          최근 선택
+                        </span>
+                      )}
+                      <div className={`w-11 h-11 rounded-xl border flex items-center justify-center shrink-0 ${opt.iconWrapClass}`}>
+                        <Icon className="w-6 h-6" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className={`font-black text-base sm:text-lg leading-tight ${opt.titleClass}`}>
+                          {opt.title}
+                        </div>
+                        <div className={`text-[11px] sm:text-xs font-bold mt-1 ${opt.subClass}`}>{opt.subtitle}</div>
+                      </div>
+                      <p className="text-xs text-slate-300/90 leading-relaxed flex-1">{opt.desc}</p>
+                      <div className="pt-1 flex items-center gap-1.5 text-xs font-black text-white/90 group-hover:text-white">
+                        <Swords className="w-3.5 h-3.5 text-amber-300" />
+                        <span>이 난이도로 대전</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 하단 취소 버튼 */}
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowDifficultyPicker(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs sm:text-sm font-bold cursor-pointer transition border border-slate-700/60"
+                >
+                  덱 다시 고르기
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
